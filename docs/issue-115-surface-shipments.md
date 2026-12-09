@@ -84,8 +84,77 @@ batches processed 81 input blocks. The combined run cleared 138 more
 blocks than shipment-only and its assigned hauls averaged 14.2 cells
 shorter. The isolated second-crew option hurt throughput and reduced
 simultaneous-face time on this seed. Keep the options player-controlled
-while testing more combinations and seeds. Fresh 60-minute comparisons
-and comparative freight-disconnection counts remain unmeasured.
+while testing more combinations and seeds. Comparative freight-disconnection
+counts remain unmeasured; fresh 20- and 60-minute shipment comparisons are
+recorded below.
+
+## Fresh matched-seed comparison (20 and 60 minutes)
+
+All five `#77` seeds (`a1`–`e5`) ran from tick 0 with `balanced` construction,
+the default `nearest-stockpile` haul directive, and freight, workshop, and
+second-crew options off, isolating `PACING_SHIPMENTS=off|spoil|surplus`.
+Storage-blocked time reports `blockedTicks['storage-full']` converted at
+10 ticks/s (1×). Mean haul is `sum(pathCells) / sum(trips)` across all
+recorded haul assignments.
+
+### At 20 minutes (12,000 ticks)
+
+| Seed | Mode    | Blocks cleared | Storage-blocked | Shipped | Free slots |  Mean haul | Last mining tick |
+| ---- | ------- | -------------: | --------------: | ------: | ---------: | ---------: | ---------------: |
+| a1   | off     |          1,116 |           0.0 s |       0 |         26 | 67.0 cells |           11,954 |
+| a1   | spoil   |          1,305 |           0.0 s |     226 |         20 | 59.9 cells |           11,959 |
+| a1   | surplus |          1,132 |           0.0 s |     763 |         52 | 69.3 cells |           11,982 |
+| b2   | off     |            922 |           0.0 s |       0 |         33 | 74.0 cells |           11,996 |
+| b2   | spoil   |          1,186 |           0.0 s |     225 |         30 | 65.0 cells |           11,994 |
+| b2   | surplus |          1,271 |           0.0 s |     831 |         43 | 65.2 cells |           11,995 |
+| c3   | off     |          1,274 |           0.0 s |       0 |          0 | 56.5 cells |           11,336 |
+| c3   | spoil   |          1,337 |           0.0 s |     217 |         30 | 55.9 cells |           11,948 |
+| c3   | surplus |          1,102 |           0.0 s |     732 |         51 | 73.0 cells |           12,000 |
+| d4   | off     |          1,180 |           0.0 s |       0 |         64 | 62.9 cells |           11,985 |
+| d4   | spoil   |          1,210 |           0.0 s |     215 |         14 | 63.2 cells |           11,994 |
+| d4   | surplus |          1,137 |           0.0 s |     742 |         51 | 68.0 cells |           11,994 |
+| e5   | off     |          1,273 |           0.0 s |       0 |          0 | 58.6 cells |           11,914 |
+| e5   | spoil   |          1,176 |           0.0 s |     194 |         26 | 64.7 cells |           11,998 |
+| e5   | surplus |          1,096 |           0.0 s |     726 |         60 | 69.4 cells |           11,944 |
+
+At 20 minutes, no run has entered `storage-full` yet, though `c3` and `e5`
+with `off` have already reached 0 free slots (`c3` stalled at tick 11,336 in
+`awaiting-recovery`). Mean blocks cleared are 1,153.0 (`off`), 1,242.8
+(`spoil`, +7.8%), and 1,147.6 (`surplus`, -0.5%). `surplus` keeps 43–60 free
+slots (mean 51.4 vs 24.6 for `off`) at the cost of slightly longer weighted
+mean hauls (68.9 vs 63.0 cells) because shipping ores from the main stockpile
+draws more haulers back to the surface.
+
+### At 60 minutes (36,000 ticks)
+
+| Seed | Mode    | Blocks cleared | Storage-blocked | Shipped | Free slots |  Mean haul | Last mining tick | End blocker       |
+| ---- | ------- | -------------: | --------------: | ------: | ---------: | ---------: | ---------------: | ----------------- |
+| a1   | off     |          1,319 |           0.0 s |       0 |          0 | 61.1 cells |           13,361 | awaiting-recovery |
+| a1   | spoil   |          1,976 |         569.5 s |     227 |          0 | 55.7 cells |           30,284 | storage-full      |
+| a1   | surplus |          1,899 |           0.0 s |   1,150 |         65 | 63.6 cells |           35,987 | —                 |
+| b2   | off     |          1,320 |       1,633.7 s |       0 |          0 | 64.6 cells |           19,535 | storage-full      |
+| b2   | spoil   |          1,956 |         425.2 s |     226 |          0 | 58.1 cells |           31,709 | storage-full      |
+| b2   | surplus |          1,880 |           0.0 s |   1,105 |        107 | 63.5 cells |           35,983 | —                 |
+| c3   | off     |          1,274 |           0.0 s |       0 |          0 | 56.5 cells |           11,336 | awaiting-recovery |
+| c3   | spoil   |          1,647 |           0.0 s |     217 |          0 | 62.6 cells |           22,156 | awaiting-recovery |
+| c3   | surplus |          1,850 |           0.0 s |   1,091 |         90 | 65.8 cells |           35,992 | —                 |
+| d4   | off     |          1,429 |       2,053.1 s |       0 |          0 | 64.3 cells |           15,422 | storage-full      |
+| d4   | spoil   |          1,903 |           0.0 s |     215 |          0 | 61.4 cells |           32,419 | awaiting-recovery |
+| d4   | surplus |          2,380 |           0.0 s |   1,386 |        102 | 61.3 cells |           35,884 | —                 |
+| e5   | off     |          1,279 |           0.0 s |       0 |          0 | 58.8 cells |           12,058 | awaiting-recovery |
+| e5   | spoil   |          1,820 |           0.0 s |     194 |         13 | 62.7 cells |           35,996 | —                 |
+| e5   | surplus |          1,974 |           0.0 s |   1,170 |         91 | 61.9 cells |           35,929 | no-safe-work      |
+
+By 60 minutes, every `off` run has stalled with 0 free slots between ticks
+11,336 and 19,535 (mean 1,324.2 blocks cleared, 737.4 s in `storage-full`).
+`spoil` delays the saturation wall by shipping 194–227 common blocks, lifting
+mean excavation to 1,860.4 blocks (+40.5%), but exhausts eligible spoil in
+deeper ore strata and stalls with 0 free slots on four of five seeds (mean
+198.9 s in `storage-full`). `surplus` eliminates `storage-full` across all five
+seeds (0.0 s), keeps 65–107 free slots (mean 91.0), ships 1,091–1,386 blocks
+(mean 1,180.4), and sustains mining through ticks 35,884–35,992 to reach a
+mean of 1,996.6 blocks cleared (+50.8% vs `off`) with a weighted mean haul
+of 63.2 cells (vs 61.2 for `off`).
 
 ## Recovered saves
 
@@ -114,6 +183,15 @@ Regenerate the b2 checkpoint using the baseline export in
 for shipment_mode in off spoil surplus; do
   PACING_RESUME="$pacing_baseline_dir/b2.json" PACING_SHIPMENTS="$shipment_mode" \
     node tools/pacing-replay.mjs balanced 21000 b2
+done
+```
+
+Run the 20- and 60-minute shipment comparison across the five `#77` seeds:
+
+```sh
+for shipment_mode in off spoil surplus; do
+  PACING_SHIPMENTS="$shipment_mode" \
+    node tools/pacing-replay.mjs balanced 36000 a1 b2 c3 d4 e5
 done
 ```
 
