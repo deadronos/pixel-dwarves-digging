@@ -6,14 +6,16 @@ import type { TargetCandidate } from './targeting'
 
 const FRONT_RADIUS = 4
 const MAIN_CREW_SIZE = 2
-const MAX_SCORE_LOSS = 8
-const EXTRA_HAUL_CELLS = 4
+const MAX_SCORE_LOSS = 16
+const MAX_APPROACH_DETOUR = 12
+const EXTRA_HAUL_CELLS = 2
 const EXTRA_ROUND_TRIP_CELLS = 8
 
 type DigRoute = Pick<TargetCandidate, 'target' | 'stand' | 'path'>
 
 type CrewFront = {
   target: Position
+  approach: number
   crew: Position[]
   otherAssignments: Position[]
   roundTrip: number
@@ -77,6 +79,7 @@ function staffedFront(
   if (haul === null) return null
   return {
     target: route.target,
+    approach: route.path.length,
     crew,
     otherAssignments: miners.filter((target) => !crew.includes(target)),
     roundTrip: route.path.length + haul,
@@ -94,6 +97,7 @@ function canWorkSecondFace(
     near(route.target, front.target) ||
     front.crew.some((target) => near(route.target, target)) ||
     front.otherAssignments.some((target) => !near(route.target, target)) ||
+    route.path.length > front.approach + MAX_APPROACH_DETOUR ||
     route.path.length > front.roundTrip + EXTRA_ROUND_TRIP_CELLS
   )
     return false
