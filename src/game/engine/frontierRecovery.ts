@@ -73,6 +73,16 @@ export function planFrontierRecovery(state: SimulationState): SimulationState {
     state.constructionOrders.map(({ accessRequestId }) => accessRequestId),
   )
 
+  const activeDigTargets =
+    !stalled && state.secondCrew
+      ? state.dwarves.flatMap((dwarf) =>
+          dwarf.task.kind === 'dig' && dwarf.task.target
+            ? [dwarf.task.target]
+            : [],
+        )
+      : []
+  let fallbackPlan: SimulationState | null = null
+
   for (const position of sites.slice(first, first + SITES_PER_SEARCH)) {
     for (const type of ['ladder', 'bridge'] as const) {
       const material =
@@ -107,11 +117,23 @@ export function planFrontierRecovery(state: SimulationState): SimulationState {
       }
       const context = createTargetPlanningContext(preview)
       for (const dwarf of builders) {
-        const work = rankedWorkCandidates(preview, dwarf, context).find(
+        const candidates = rankedWorkCandidates(preview, dwarf, context).filter(
           ({ target, stand }) =>
             !linkedRequests.has(`access-${taskKey(target)}`) &&
             assessDigSafety(preview, stand, target, dwarf.id).safe,
         )
+        const alternate =
+          activeDigTargets.length > 0
+            ? candidates.find(({ target }) =>
+                activeDigTargets.every(
+                  (active) =>
+                    Math.abs(active.x - target.x) +
+                      Math.abs(active.y - target.y) >
+                    4,
+                ),
+              )
+            : undefined
+        const work = alternate ?? candidates[0]
         if (!work) continue
         const id = `access-${taskKey(work.target)}`
         const request: AccessRequest = {
@@ -129,15 +151,17 @@ export function planFrontierRecovery(state: SimulationState): SimulationState {
           worldRevision: state.worldRevision,
           status: 'open',
         }
-        return queueAccessConstruction(
+        const planned = queueAccessConstruction(
           state,
           request,
           { type, position },
           material,
         )
+        if (alternate || activeDigTargets.length === 0) return planned
+        fallbackPlan ??= planned
       }
     }
   }
 
-  return state
+  return fallbackPlan ?? state
 }
