@@ -21,6 +21,7 @@ import {
   hasCameraSettled,
   isDynamicCameraActive,
   MAX_ZOOM,
+  stepCameraZoom,
   syncCameraControlTarget,
   type Viewport,
 } from './cameraTracking'
@@ -42,6 +43,11 @@ type WorldCanvasProps = {
   recoveryFocus: Position | null
 }
 
+type CameraAction = {
+  id: number
+  kind: 'recenter' | 'fit' | 'zoom-in' | 'zoom-out'
+}
+
 function WorldScene({
   world,
   dwarves,
@@ -52,8 +58,8 @@ function WorldScene({
   dynamicCameraEnabled,
   onTemporaryPauseChange,
   recoveryFocus,
-  recenterRequest,
-}: WorldCanvasProps & { recenterRequest: number }) {
+  cameraAction,
+}: WorldCanvasProps & { cameraAction: CameraAction | null }) {
   const { camera, size, invalidate } = useThree()
   const controlsRef = useRef<OrbitControlsImpl>(null)
   const pauseController = useRef(createCameraPauseController())
@@ -198,29 +204,51 @@ function WorldScene({
     if (recoveryFocus) focusRecovery(recoveryFocus)
   }, [recoveryFocus])
 
-  const recenter = useEffectEvent(() => {
-    if (resumeTimer.current) clearTimeout(resumeTimer.current)
-    pauseController.current.resume()
-    reportPause(false)
+  const applyCameraAction = useEffectEvent((action: CameraAction) => {
+    if (action.kind === 'recenter') {
+      if (resumeTimer.current) clearTimeout(resumeTimer.current)
+      pauseController.current.resume()
+      reportPause(false)
+      flushManualDamping()
+      followCamera.current.reset()
+      const target = followCamera.current.update(
+        world,
+        dwarves,
+        size,
+        performance.now(),
+      )
+      camera.position.x = target.center.x - world.width / 2
+      camera.position.y = target.center.y - world.height / 2
+      camera.zoom = target.zoom
+      clampManualView()
+      camera.updateProjectionMatrix()
+      invalidate()
+      return
+    }
+
     flushManualDamping()
     followCamera.current.reset()
-    const target = followCamera.current.update(
-      world,
-      dwarves,
-      size,
-      performance.now(),
-    )
-    camera.position.x = target.center.x - world.width / 2
-    camera.position.y = target.center.y - world.height / 2
-    camera.zoom = target.zoom
+    if (action.kind === 'fit') {
+      camera.position.x = 0
+      camera.position.y = 0
+      camera.zoom = minZoom
+    } else {
+      camera.zoom = stepCameraZoom(
+        camera.zoom,
+        action.kind === 'zoom-in' ? 'in' : 'out',
+        minZoom,
+        maxZoom,
+      )
+    }
     clampManualView()
     camera.updateProjectionMatrix()
+    registerManualEnd()
     invalidate()
   })
 
   useEffect(() => {
-    if (recenterRequest > 0) recenter()
-  }, [recenterRequest])
+    if (cameraAction) applyCameraAction(cameraAction)
+  }, [cameraAction])
 
   return (
     <>
@@ -260,17 +288,55 @@ function WorldScene({
 }
 
 export default function WorldCanvas(props: WorldCanvasProps) {
-  const [recenterRequest, setRecenterRequest] = useState(0)
+  const [cameraAction, setCameraAction] = useState<CameraAction | null>(null)
+  const dispatchCameraAction = (kind: CameraAction['kind']) => {
+    setCameraAction((prev) => ({ id: (prev?.id ?? 0) + 1, kind }))
+  }
+
   return (
     <>
-      <button
-        type="button"
-        className="camera-recenter"
-        onClick={() => setRecenterRequest((count) => count + 1)}
-        title="Center on colony activity"
+      <div
+        className="camera-controls"
+        role="toolbar"
+        aria-label="Terrain camera controls"
       >
-        Recenter
-      </button>
+        <button
+          type="button"
+          className="camera-control-btn"
+          onClick={() => dispatchCameraAction('zoom-out')}
+          aria-label="Zoom out"
+          title="Zoom out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="camera-control-btn"
+          onClick={() => dispatchCameraAction('zoom-in')}
+          aria-label="Zoom in"
+          title="Zoom in"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="camera-control-btn"
+          onClick={() => dispatchCameraAction('fit')}
+          aria-label="Fit world"
+          title="Fit entire world in view"
+        >
+          Fit
+        </button>
+        <button
+          type="button"
+          className="camera-control-btn camera-recenter"
+          onClick={() => dispatchCameraAction('recenter')}
+          title="Center on colony activity"
+        >
+          Recenter
+        </button>
+      </div>
+      <p className="terrain-nav-hint">Drag to pan · Scroll or pinch to zoom</p>
       <div
         className="world-canvas"
         role="img"
@@ -287,7 +353,7 @@ export default function WorldCanvas(props: WorldCanvasProps) {
           gl={{ antialias: false }}
           onCreated={({ gl }) => gl.setClearColor('#161916')}
         >
-          <WorldScene {...props} recenterRequest={recenterRequest} />
+          <WorldScene {...props} cameraAction={cameraAction} />
         </Canvas>
       </div>
     </>

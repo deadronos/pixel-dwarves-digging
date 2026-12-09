@@ -80,22 +80,49 @@ h1 {
   overflow: hidden;
 }
 
-.camera-recenter {
+.camera-controls {
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 1;
-  padding: 7px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+}
+
+.camera-control-btn {
+  padding: 6px 9px;
   border: 1px solid #59634b;
-  background: #20251f;
+  background: rgb(32 37 31 / 92%);
   color: #f1e7c8;
   font: inherit;
+  font-size: 11px;
+  line-height: 1.1;
   cursor: pointer;
 }
 
-.camera-recenter:hover,
-.camera-recenter:focus-visible {
+.camera-control-btn:hover,
+.camera-control-btn:focus-visible {
   border-color: #ffd178;
+  color: #ffd178;
+}
+
+.terrain-nav-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 1;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #384136;
+  background: rgb(22 25 22 / 86%);
+  color: #c7d0b8;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
 }
 
 .world-canvas {
@@ -232,6 +259,14 @@ h1 {
   font-size: 12px;
 }
 
+.inventory-materials-wrap {
+  min-width: 0;
+}
+
+.inventory-scroll-hint {
+  display: none;
+}
+
 /* Inventory wraps instead of scrolling sideways, so nothing is hidden. */
 .inventory-list {
   display: grid;
@@ -313,6 +348,7 @@ h1 {
   border: 1px solid #384136;
   background: #1c211c;
   overflow-y: auto;
+  scrollbar-color: #5a604c #1c211c;
 }
 
 .inspector-tabs {
@@ -810,11 +846,36 @@ dialog.settings-modal::backdrop {
 }
 
 @media (max-width: 1100px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .app-shell > * {
+    width: 100%;
+  }
+
+  .hud {
+    order: 1;
+  }
+
   .main-layout {
-    grid-template-columns: 1fr;
+    display: contents;
+  }
+
+  .world-stage {
+    order: 2;
+    min-height: 0;
+  }
+
+  .control-bar {
+    order: 3;
+    border-top: 1px solid #384136;
   }
 
   .inspector {
+    order: 4;
     display: block;
   }
 }
@@ -824,25 +885,58 @@ dialog.settings-modal::backdrop {
     padding: 10px;
   }
 
+  .hud-brand {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .hud-title-block {
+    min-width: 0;
+  }
+
+  .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+  }
+
   h1 {
-    font-size: 30px;
+    font-size: clamp(22px, 6.5vw, 30px);
+    line-height: 1.05;
+  }
+
+  .run-caption {
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .run-status {
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .status-badges {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .status-chip {
+    padding: 5px 8px;
+    font-size: 10px;
+  }
+
+  .gear-btn {
+    flex-shrink: 0;
   }
 
   .inventory-strip {
-    grid-template-columns: 1fr 68px;
-  }
-
-  .inventory-list {
-    grid-column: 1 / -1;
-  }
-
-  .inventory-materials {
-    grid-row: 2;
-  }
-
-  .inventory-minerals {
-    grid-row: 3;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 8px 10px;
   }
 
   .inventory-summary {
@@ -850,9 +944,61 @@ dialog.settings-modal::backdrop {
     grid-row: 1;
   }
 
+  .inventory-minerals {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-materials-wrap {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-width: 0;
+  }
+
+  .inventory-scroll-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    color: #b89d64;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+
+  .inventory-materials {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: #5a604c #1c211c;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  }
+
+  .inventory-materials .inventory-item {
+    flex: 0 0 auto;
+    min-width: 82px;
+    scroll-snap-align: start;
+  }
+
   .world-canvas {
-    min-height: 420px;
-    height: 60vh;
+    min-height: 240px;
+    height: clamp(240px, 40dvh, 360px);
+  }
+
+  .camera-control-btn {
+    padding: 5px 8px;
+    font-size: 10px;
+  }
+
+  .terrain-nav-hint {
+    font-size: 9px;
+    padding: 3px 6px;
   }
 
   .inspector {
@@ -863,10 +1009,41 @@ dialog.settings-modal::backdrop {
     border-right: 0;
   }
 
+  .control-bar {
+    gap: 10px;
+    padding: 10px;
+  }
+
   .control-group {
     width: 100%;
     border-right: 0;
     padding-right: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #2b3229;
+  }
+
+  .control-group:last-of-type {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .policy-selects {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .policy-field {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .policy-field select {
+    width: 100%;
+    min-width: 0;
   }
 
   .destructive-controls {

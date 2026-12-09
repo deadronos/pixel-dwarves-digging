@@ -71,7 +71,7 @@ export default function Hud({
   return (
     <header className="hud">
       <div className="topbar hud-brand">
-        <div>
+        <div className="hud-title-block">
           <p className="eyebrow">
             AUTONOMOUS EXCAVATION / RUN {String(hud.runNumber).padStart(2, '0')}
           </p>
@@ -128,12 +128,18 @@ export default function Hud({
             {hud.aggregateStored.toLocaleString()} blocks stored / in transit
           </strong>
         </div>
-        <InventoryGroup
-          label="Materials"
-          blocks={MATERIALS}
-          inventory={hud.inventory}
-          className="inventory-materials"
-        />
+        <div className="inventory-materials-wrap">
+          <div className="inventory-scroll-hint" aria-hidden="true">
+            <span>MATERIALS ({MATERIALS.length})</span>
+            <span>swipe →</span>
+          </div>
+          <InventoryGroup
+            label="Materials"
+            blocks={MATERIALS}
+            inventory={hud.inventory}
+            className="inventory-materials"
+          />
+        </div>
         <InventoryGroup
           label="Minerals"
           blocks={MINERALS}

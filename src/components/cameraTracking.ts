@@ -15,6 +15,7 @@ type CameraDwarf = Pick<DwarfState, 'position' | 'task'>
 type CameraWorld = Pick<World, 'width' | 'height' | 'buildings'>
 
 export const MAX_ZOOM = 22
+const ZOOM_STEP_FACTOR = 1.35
 const MIN_FOLLOW_ZOOM = 12
 const MAX_FOLLOW_ZOOM = 18
 const FOCUS_PADDING = 6
@@ -131,6 +132,16 @@ export function getMapFitZoom(
     Math.max(1, viewport.width) / world.width,
     Math.max(1, viewport.height) / world.height,
   )
+}
+
+export function stepCameraZoom(
+  currentZoom: number,
+  direction: 'in' | 'out',
+  minZoom: number,
+  maxZoom = MAX_ZOOM,
+): number {
+  const factor = direction === 'in' ? ZOOM_STEP_FACTOR : 1 / ZOOM_STEP_FACTOR
+  return clamp(currentZoom * factor, minZoom, maxZoom)
 }
 
 function tileCenter({ x, y }: Position): Position {
