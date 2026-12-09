@@ -71,12 +71,38 @@ it('keeps ore in spoil mode and honors outstanding construction commitments', ()
   expect(next.shipments?.shipped).toBe(9)
 })
 
+it('protects emergency recovery reserves and skips off mode or non-dispatch ticks', () => {
+  const state = loadedStockpile()
+  state.shipments = { mode: 'surplus', shipped: 0 }
+  state.safety = { phase: 'operational', emergencyStone: 10 }
+  // dirt (8) is the first common material in inventory, so emergencyStone
+  // protects all 8 dirt, leaving only stone (40 - 24 = 16) and iron (24 - 8 = 16).
+  const offState = dispatchSurplus({
+    ...state,
+    shipments: { mode: 'off', shipped: 0 },
+  })
+  expect(offState).toBe(offState)
+  expect(offState.shipments?.shipped).toBe(0)
+
+  const wrongTick = dispatchSurplus({ ...state, tick: 98 })
+  expect(wrongTick.shipments?.shipped).toBe(0)
+
+  const dispatched = dispatchSurplus(state)
+  expect(dispatched.inventory.dirt).toBe(8)
+  expect(dispatched.shipments?.shipped).toBe(24)
+})
+
 it('loads the shipment setting and lifetime count and keeps old saves off', () => {
   const state = loadedStockpile()
   state.shipments = { mode: 'spoil', shipped: 7 }
   expect(parseSave(serializeState(state))).toMatchObject({
     state: { shipments: state.shipments },
   })
+  const v6 = JSON.parse(serializeState(state))
+  v6.schemaVersion = 6
+  const v6Result = parseSave(JSON.stringify(v6))
+  expect(v6Result).toMatchObject({ state: { shipments: state.shipments } })
+
   const legacy = JSON.parse(serializeState(state))
   legacy.schemaVersion = 5
   delete legacy.state.shipments
@@ -86,14 +112,21 @@ it('loads the shipment setting and lifetime count and keeps old saves off', () =
     expect(getShipmentStatus(result.state).mode).toBe('off')
 })
 
-it('frees space before dwarves plan their next tick', () => {
+it('frees space and resumes mining from a storage-full blocked state', () => {
   const state = createInitialSimulation('shipment-full')
   state.tick = 99
   state.shipments = { mode: 'spoil', shipped: 0 }
+  state.safety = {
+    phase: 'blocked',
+    blockedReason: 'storage-full',
+    emergencyStone: 0,
+  }
   state.world.buildings[0].storage = { capacity: 120, inventory: { dirt: 120 } }
   state.inventory = { ...state.inventory, stone: 0, dirt: 120 }
   const next = stepSimulation(state)
   expect(next.shipments?.shipped).toBe(24)
   expect(next.world.buildings[0].storage?.inventory.dirt).toBe(96)
+  expect(next.safety.phase).toBe('operational')
+  expect(next.safety.blockedReason).toBeUndefined()
   expect(next.dwarves.some(({ task }) => task.kind === 'dig')).toBe(true)
 })

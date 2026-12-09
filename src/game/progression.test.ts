@@ -67,11 +67,17 @@ describe('startPrestige', () => {
   it('allows a relic discovery to grant an early-prestige reward', () => {
     const state = makeState()
     const result = startPrestige(
-      { ...state, completed: false, discoveredRelics: 1 },
+      {
+        ...state,
+        completed: false,
+        discoveredRelics: 1,
+        shipments: { mode: 'surplus', shipped: 42 },
+      },
       'relic',
     )
 
     expect(result.prestigeCurrency).toBeGreaterThan(state.prestigeCurrency)
     expect(result.world.runNumber).toBe(3)
+    expect(result.shipments).toEqual({ mode: 'surplus', shipped: 0 })
   })
 })
