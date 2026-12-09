@@ -6,6 +6,7 @@ import {
   dampCameraValue,
   getCameraTarget,
   getMapFitZoom,
+  stepCameraZoom,
   syncCameraControlTarget,
 } from './cameraTracking'
 
@@ -215,4 +216,11 @@ it('waits before leaving a crew that briefly switches from digging to hauling', 
   expect(camera.update(world, [hauling, right], viewport, 2_300).center.x).toBe(
     80.5,
   )
+})
+
+it('steps zoom in and out while clamping to world fit and max zoom', () => {
+  expect(stepCameraZoom(10, 'in', 2, 22)).toBeGreaterThan(10)
+  expect(stepCameraZoom(10, 'out', 2, 22)).toBeLessThan(10)
+  expect(stepCameraZoom(20, 'in', 2, 22)).toBe(22)
+  expect(stepCameraZoom(2.2, 'out', 2, 22)).toBe(2)
 })
