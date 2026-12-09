@@ -8,8 +8,11 @@ import type {
 } from '../types'
 import {
   advanceWorkshop,
+  getWorkshopFreightHold,
   getWorkshopStatus,
+  WORKSHOP_INPUT_AMOUNT,
   WORKSHOP_INTERVAL_TICKS,
+  WORKSHOP_OUTPUT_AMOUNT,
 } from './workshop'
 
 function addStorage(
@@ -57,8 +60,15 @@ it('converts local spoil into stone in a full depot and keeps the two inventorie
     input: 'dirt',
     reason: 'ready',
     ticksUntilProduction: 1,
+    inputsConsumed: 0,
+    stoneProduced: 0,
   })
   expect(next.workshop).toEqual({ enabled: true, produced: 1 })
+  expect(getWorkshopStatus(next)).toMatchObject({
+    produced: 1,
+    inputsConsumed: WORKSHOP_INPUT_AMOUNT,
+    stoneProduced: WORKSHOP_OUTPUT_AMOUNT,
+  })
   expect(next.inventory).toEqual({
     ...state.inventory,
     dirt: 7,
@@ -200,4 +210,19 @@ it('compacts bulk stone after protecting the colony stone reserve', () => {
     next.world.buildings.find(({ id }) => id === depot.id)?.storage?.inventory
       .stone,
   ).toBe(38)
+})
+
+it('holds one surplus batch at a linked depot for freight and releases when off', () => {
+  const state = setupWorkshop()
+  const depot = addStorage(state, 'frontier-depot', 'depot', {
+    dirt: 8,
+    stone: 10,
+  })
+  expect(getWorkshopFreightHold(state, depot)).toEqual({
+    material: 'dirt',
+    amount: WORKSHOP_INPUT_AMOUNT,
+  })
+
+  const turnedOff = { ...state, workshop: { enabled: false, produced: 0 } }
+  expect(getWorkshopFreightHold(turnedOff, depot)).toBeUndefined()
 })
