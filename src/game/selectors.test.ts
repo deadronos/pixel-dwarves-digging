@@ -367,6 +367,13 @@ describe('view model selectors', () => {
     )
     expect(inspectorVm.prestige.currency).toBe(0)
     expect(inspectorVm.upgrades.toolPower).toBe(0)
+    expect(inspectorVm.workshop).toMatchObject({
+      enabled: false,
+      produced: 0,
+      inputsConsumed: 0,
+      stoneProduced: 0,
+      reason: 'off',
+    })
   })
 
   it('works with Zustand state wrapper selectors', () => {

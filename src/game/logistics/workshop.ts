@@ -10,6 +10,7 @@ import { getAvailableConstructionMaterial } from './storage'
 
 export const WORKSHOP_INTERVAL_TICKS = 50
 export const WORKSHOP_INPUT_AMOUNT = 3
+export const WORKSHOP_OUTPUT_AMOUNT = 1
 
 type WorkshopInput = CommonBuildingMaterial
 type WorkshopSite = BuildingState & {
@@ -20,6 +21,8 @@ type WorkshopSite = BuildingState & {
 type WorkshopStatus = {
   enabled: boolean
   produced: number
+  inputsConsumed: number
+  stoneProduced: number
   site: Pick<WorkshopSite, 'id' | 'type' | 'position'> | null
   input: WorkshopInput | null
   reason: 'off' | 'completed' | 'no-site' | 'waiting-for-spoil' | 'ready'
@@ -93,6 +96,8 @@ export function getWorkshopStatus(state: SimulationState): WorkshopStatus {
   const status = {
     enabled,
     produced,
+    inputsConsumed: produced * WORKSHOP_INPUT_AMOUNT,
+    stoneProduced: produced * WORKSHOP_OUTPUT_AMOUNT,
     site: null,
     input: null,
     ticksUntilProduction:
@@ -126,14 +131,14 @@ export function advanceWorkshop(state: SimulationState): SimulationState {
 
   const localInventory = { ...site.storage.inventory }
   localInventory[input] = (localInventory[input] ?? 0) - WORKSHOP_INPUT_AMOUNT
-  localInventory.stone = (localInventory.stone ?? 0) + 1
+  localInventory.stone = (localInventory.stone ?? 0) + WORKSHOP_OUTPUT_AMOUNT
   const storage = {
     ...site.storage,
     inventory: localInventory,
   }
   const inventory = { ...state.inventory }
   inventory[input] -= WORKSHOP_INPUT_AMOUNT
-  inventory.stone += 1
+  inventory.stone += WORKSHOP_OUTPUT_AMOUNT
   return {
     ...state,
     workshop: { ...workshop, produced: workshop.produced + 1 },

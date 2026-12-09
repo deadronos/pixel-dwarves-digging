@@ -2,6 +2,11 @@ import { useState } from 'react'
 import { BLOCK_LABELS } from '../game/content'
 import { FREIGHT_SETUP_STONE } from '../game/logistics/freight'
 import { SHIPMENT_RESERVES } from '../game/logistics/shipments'
+import {
+  WORKSHOP_INPUT_AMOUNT,
+  WORKSHOP_INTERVAL_TICKS,
+  WORKSHOP_OUTPUT_AMOUNT,
+} from '../game/logistics/workshop'
 import { UPGRADE_COSTS } from '../game/progression'
 import { selectInspectorViewModel } from '../game/selectors'
 import { SIMULATION_TICK_MS, useGameStore } from '../game/state'
@@ -44,6 +49,12 @@ export default function Inspector() {
     inspector.shipments
   const nextShipmentSeconds = Math.ceil(
     (ticksUntilDispatch * SIMULATION_TICK_MS) / 1_000,
+  )
+  const nextWorkshopSeconds = Math.ceil(
+    (workshop.ticksUntilProduction * SIMULATION_TICK_MS) / 1_000,
+  )
+  const workshopIntervalSeconds = Math.round(
+    (WORKSHOP_INTERVAL_TICKS * SIMULATION_TICK_MS) / 1_000,
   )
 
   const canAffordAnyUpgrade = (
@@ -270,18 +281,29 @@ export default function Inspector() {
             <p className="directive">
               {workshop.produced.toLocaleString()} workshop{' '}
               {workshop.produced === 1 ? 'batch' : 'batches'} this run
+              {workshop.produced > 0 &&
+                ` · ${workshop.inputsConsumed.toLocaleString()} spoil → ${workshop.stoneProduced.toLocaleString()} stone`}
             </p>
           )}
           {workshop.enabled && (
-            <p className="muted-copy">
-              {workshop.reason === 'completed'
-                ? 'Run complete.'
-                : !workshop.site
-                  ? 'Waiting for a completed depot or outpost.'
-                  : workshop.input
-                    ? `3 ${BLOCK_LABELS[workshop.input]} → 1 Stone at ${workshop.site.type} (${workshop.site.position.x}, ${workshop.site.position.y}).`
-                    : 'Waiting for spare common spoil at a depot or outpost.'}
-            </p>
+            <>
+              <p className="muted-copy">
+                {workshop.reason === 'completed'
+                  ? 'Run complete.'
+                  : !workshop.site
+                    ? 'Waiting for a completed depot or outpost.'
+                    : workshop.input
+                      ? `${WORKSHOP_INPUT_AMOUNT} ${BLOCK_LABELS[workshop.input]} → ${WORKSHOP_OUTPUT_AMOUNT} Stone at ${workshop.site.type} (${workshop.site.position.x}, ${workshop.site.position.y}) · next in ${nextWorkshopSeconds}s at 1×.`
+                      : 'Waiting for spare common spoil at a depot or outpost.'}
+              </p>
+              <p className="muted-copy">
+                Processes {WORKSHOP_INPUT_AMOUNT} common spoil →{' '}
+                {WORKSHOP_OUTPUT_AMOUNT} Stone every {workshopIntervalSeconds}s
+                at 1×. Keeps {SHIPMENT_RESERVES.common} of each other common
+                material, {SHIPMENT_RESERVES.stone} stone, and construction and
+                emergency supplies.
+              </p>
+            </>
           )}
         </div>
 
