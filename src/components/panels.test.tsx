@@ -304,4 +304,81 @@ describe('live UI panel components', () => {
     expect(panelColony?.hidden).toBe(false)
     expect(panelUpgrades?.hidden).toBe(true)
   })
+
+  it('displays freight ready, backpressure, and disconnected states in Inspector', () => {
+    const base = useGameStore.getState().simulation
+    const stockpile = base.world.buildings[0]
+    const depot = {
+      id: 'depot-frontier-test',
+      type: 'depot' as const,
+      position: { x: stockpile.position.x + 2, y: stockpile.position.y },
+      width: 1,
+      height: 1,
+      level: 1,
+      construction: 'completed' as const,
+      storage: { capacity: 60, inventory: { stone: 10 } },
+    }
+    const world = {
+      ...base.world,
+      buildings: [
+        {
+          ...stockpile,
+          storage: { capacity: 120, inventory: { stone: 40 } },
+        },
+        depot,
+      ],
+    }
+
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          tick: 5,
+          freight: { enabled: true, moved: 4, depotId: depot.id },
+          world,
+        },
+      })
+      root?.render(<Inspector />)
+    })
+    expect(container?.textContent).toContain('10 ready (max 12/batch)')
+
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          tick: 5,
+          freight: { enabled: true, moved: 4, depotId: depot.id },
+          world: {
+            ...world,
+            buildings: [
+              {
+                ...stockpile,
+                storage: { capacity: 40, inventory: { stone: 40 } },
+              },
+              depot,
+            ],
+          },
+        },
+      })
+      root?.render(<Inspector />)
+    })
+    expect(container?.textContent).toContain(
+      'Backpressure: main stockpile full (0 free slots) · 10 queued at depot.',
+    )
+
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          tick: 5,
+          freight: { enabled: true, moved: 4, depotId: 'missing-depot' },
+          world,
+        },
+      })
+      root?.render(<Inspector />)
+    })
+    expect(container?.textContent).toContain(
+      'Route disconnected: waiting for a walking route to the main stockpile.',
+    )
+  })
 })

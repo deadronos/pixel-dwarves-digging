@@ -57,6 +57,7 @@ const [
   { isFrontierDepot },
   { getStorageDiagnostics },
   { reachableTargets, rankedWorkCandidates },
+  { FREIGHT_INTERVAL_TICKS, getFreightStatus },
 ] = await Promise.all(
   [
     'engine',
@@ -67,6 +68,7 @@ const [
     'logistics/storage',
     'logistics/expansion',
     'engine/targeting',
+    'logistics/freight',
   ].map((module) => import(`../src/game/${module}.ts`)),
 )
 
@@ -149,6 +151,11 @@ for (const seed of seeds) {
   const blockedTicks = {}
   const idleSamples = {}
   const hauls = {}
+  const freightStatusTicks = {}
+  const freightDispatchTicks = {}
+  let freightDisconnections = 0
+  let freightRecoveries = 0
+  let prevFreightStatus = getFreightStatus(state).status
   let longestNoDig = 0
   let longestBlocked = 0
   let blocked = 0
@@ -211,6 +218,33 @@ for (const seed of seeds) {
     }
 
     if (faces.length > 1) multiFaceTicks += 1
+    if (next.freight?.enabled) {
+      const freightStatus = getFreightStatus(next)
+      increment(freightStatusTicks, freightStatus.status)
+      if (next.freight.depotId) {
+        if (
+          prevFreightStatus !== 'disconnected' &&
+          freightStatus.status === 'disconnected'
+        ) {
+          freightDisconnections += 1
+        } else if (
+          prevFreightStatus === 'disconnected' &&
+          freightStatus.status !== 'disconnected'
+        ) {
+          freightRecoveries += 1
+        }
+        if ((state.tick + 1) % FREIGHT_INTERVAL_TICKS === 0) {
+          const movedNow = next.freight.moved > (state.freight?.moved ?? 0)
+          increment(
+            freightDispatchTicks,
+            movedNow ? 'dispatched' : freightStatus.status,
+          )
+        }
+      }
+      prevFreightStatus = freightStatus.status
+    } else {
+      prevFreightStatus = 'off'
+    }
     state = next
     if (tick % 50 === 0) sampleIdle(state, idleSamples)
     if (
@@ -230,6 +264,12 @@ for (const seed of seeds) {
           hauling: state.policy.haulingPreference,
           shipments: state.shipments ?? { mode: 'off', shipped: 0 },
           freight: state.freight,
+          freightMetrics: {
+            statusTicks: freightStatusTicks,
+            dispatchTicks: freightDispatchTicks,
+            disconnections: freightDisconnections,
+            recoveries: freightRecoveries,
+          },
           workshop: state.workshop,
           secondCrew: state.secondCrew ?? false,
           multiFaceTicks,

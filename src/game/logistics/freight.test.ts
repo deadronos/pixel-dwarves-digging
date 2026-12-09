@@ -3,6 +3,7 @@ import { blockToId } from '../blocks'
 import { stepSimulation } from '../engine'
 import { clearCell } from '../generation'
 import { createTopologyKey } from '../pathfinding'
+import { parseSave, serializeState } from '../serialization'
 import { createInitialSimulation } from '../state'
 import { EMPTY_INVENTORY } from '../types'
 import { planOverflowDepotOrder } from './expansionPlanning'
@@ -116,6 +117,7 @@ it('respects loaded dwarf reservations before transferring into the stockpile', 
         kind: 'haul',
         path: [target],
         target,
+        block: 'iron',
         buildingId: 'main-stockpile',
         progress: 0,
       },
@@ -274,4 +276,140 @@ it('keeps one workshop batch at the linked depot before relaying the rest', () =
     dirt: 3,
     iron: 3,
   })
+})
+
+it('recovers automatically when a disconnected freight route is restored without losing cargo', () => {
+  const state = loadedRoute()
+  const brokenWorld = clearCell(state.world, { x: 7, y: 0 })
+  const broken = { ...state, world: brokenWorld }
+
+  expect(getFreightStatus(broken)).toMatchObject({
+    status: 'disconnected',
+    queued: 18,
+    batchSize: 12,
+  })
+  const stillBroken = advanceFreight(broken)
+  expect(stillBroken).toBe(broken)
+  expect(stillBroken.world.buildings[1].storage?.inventory).toEqual({
+    dirt: 8,
+    iron: 10,
+  })
+
+  // Restore the walking path and advance on the next transfer tick.
+  const restoredCells = brokenWorld.cells.slice()
+  restoredCells[7] = blockToId('stone')
+  const restored = {
+    ...stillBroken,
+    tick: 39,
+    world: {
+      ...brokenWorld,
+      cells: restoredCells,
+      topologyKey: createTopologyKey(),
+    },
+  }
+  expect(getFreightStatus(restored).status).toBe('ready')
+  const resumed = advanceFreight(restored)
+  expect(resumed.freight?.moved).toBe(12)
+  expect(resumed.world.buildings[0].storage?.inventory).toEqual({
+    stone: 40,
+    dirt: 8,
+    iron: 4,
+  })
+  expect(resumed.world.buildings[1].storage?.inventory).toEqual({
+    dirt: 0,
+    iron: 6,
+  })
+})
+
+it('reports backpressure when stockpile is full and resumes once room is freed', () => {
+  const state = loadedRoute()
+  state.world.buildings[0].storage = { capacity: 40, inventory: { stone: 40 } }
+
+  expect(getFreightStatus(state)).toMatchObject({
+    status: 'backpressure',
+    availableSlots: 0,
+    queued: 18,
+    batchSize: 12,
+  })
+  expect(advanceFreight(state)).toBe(state)
+
+  // Free 5 slots in the main stockpile and verify finite transfer up to 5.
+  state.world.buildings[0].storage = { capacity: 45, inventory: { stone: 40 } }
+  expect(getFreightStatus(state)).toMatchObject({
+    status: 'ready',
+    availableSlots: 5,
+    queued: 18,
+  })
+  const next = advanceFreight(state)
+  expect(next.freight?.moved).toBe(5)
+  expect(getFreightStatus(next)).toMatchObject({
+    status: 'backpressure',
+    availableSlots: 0,
+    queued: 13,
+  })
+})
+
+it('preserves freight state, depot cargo, and reservations across save and load', () => {
+  const state = loadedRoute()
+  state.world.buildings[0].storage = { capacity: 46, inventory: { stone: 40 } }
+  const target = state.world.buildings[0].position
+  state.dwarves = [
+    {
+      id: 'hauler',
+      position: { x: 2, y: 1 },
+      movement: 'grounded',
+      task: {
+        kind: 'haul',
+        path: [target],
+        target,
+        block: 'iron',
+        buildingId: 'main-stockpile',
+        progress: 0,
+      },
+      carrying: 'iron',
+      carryingCount: 4,
+    },
+  ]
+
+  const parsed = parseSave(serializeState(state))
+  expect('state' in parsed).toBe(true)
+  if (!('state' in parsed)) return
+
+  expect(getFreightStatus(parsed.state)).toMatchObject({
+    status: 'ready',
+    depotId: 'frontier-depot',
+    availableSlots: 2,
+    queued: 18,
+  })
+  const next = advanceFreight(parsed.state)
+  expect(next.freight?.moved).toBe(2)
+  expect(next.world.buildings[0].storage?.inventory.dirt).toBe(2)
+  expect(getFreightStatus(next).status).toBe('backpressure')
+})
+
+it('preserves depot link and cargo when toggled off and back on without recharging stone', () => {
+  const state = loadedRoute()
+  const firstTransfer = advanceFreight(state)
+  expect(firstTransfer.freight?.moved).toBe(12)
+
+  const disabled = {
+    ...firstTransfer,
+    freight: { moved: 0, ...firstTransfer.freight, enabled: false },
+  }
+  expect(advanceFreight(disabled)).toBe(disabled)
+  expect(getFreightStatus(disabled)).toMatchObject({
+    status: 'off',
+    moved: 12,
+    depotId: 'frontier-depot',
+  })
+
+  const reenabled = {
+    ...disabled,
+    tick: 39,
+    freight: { ...disabled.freight, enabled: true },
+  }
+  const secondTransfer = advanceFreight(reenabled)
+  expect(secondTransfer.inventory.stone).toBe(40)
+  expect(secondTransfer.freight?.moved).toBe(18)
+  expect(getFreightStatus(secondTransfer).status).toBe('starved')
 })
