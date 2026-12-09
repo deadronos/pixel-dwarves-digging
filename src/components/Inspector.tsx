@@ -17,8 +17,9 @@ const FREIGHT_STATUS = {
   'waiting-for-depot': 'Waiting for a distant, connected depot.',
   'waiting-for-stone': `Waiting for ${FREIGHT_SETUP_STONE} spare stone to set up.`,
   setup: 'Setting up the freight route.',
-  disconnected: 'Waiting for a walking route to the main stockpile.',
-  backpressure: 'Waiting for room in the main stockpile.',
+  disconnected:
+    'Route disconnected: waiting for a walking route to the main stockpile.',
+  backpressure: 'Backpressure: waiting for room in the main stockpile.',
   starved: 'Waiting for cargo at the depot.',
   'workshop-supply': 'Holding the depot cargo for a workshop batch.',
   ready: 'Cargo ready for the main stockpile.',
@@ -49,6 +50,9 @@ export default function Inspector() {
     inspector.shipments
   const nextShipmentSeconds = Math.ceil(
     (ticksUntilDispatch * SIMULATION_TICK_MS) / 1_000,
+  )
+  const nextFreightSeconds = Math.ceil(
+    (freight.ticksUntilTransfer * SIMULATION_TICK_MS) / 1_000,
   )
   const nextWorkshopSeconds = Math.ceil(
     (workshop.ticksUntilProduction * SIMULATION_TICK_MS) / 1_000,
@@ -264,7 +268,13 @@ export default function Inspector() {
           )}
           {freight.status !== 'off' && (
             <p className="muted-copy">
-              {completed ? 'Run complete.' : FREIGHT_STATUS[freight.status]}
+              {completed
+                ? 'Run complete.'
+                : freight.status === 'ready'
+                  ? `${freight.queued} ready (max ${freight.batchSize}/batch) · transfer in ${nextFreightSeconds}s at 1×`
+                  : freight.status === 'backpressure'
+                    ? `Backpressure: main stockpile full (0 free slots) · ${freight.queued} queued at depot.`
+                    : FREIGHT_STATUS[freight.status]}
             </p>
           )}
         </div>

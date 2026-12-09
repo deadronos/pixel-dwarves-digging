@@ -89,12 +89,16 @@ function inspectFreight(state: SimulationState): {
 }
 
 export function getFreightStatus(state: SimulationState) {
-  const { status, depot, availableSlots } = inspectFreight(state)
+  const { status, depot, availableSlots, hold } = inspectFreight(state)
+  const depotStored = depot?.storage ? storedCount(depot.storage.inventory) : 0
+  const queued = Math.max(0, depotStored - (hold?.amount ?? 0))
   return {
     status,
     depotId: state.freight?.depotId ?? depot?.id,
     depotPosition: state.freight?.depotId ? depot?.position : undefined,
     moved: state.freight?.moved ?? 0,
+    queued,
+    batchSize: FREIGHT_BATCH_SIZE,
     availableSlots,
     ticksUntilTransfer:
       FREIGHT_INTERVAL_TICKS - (state.tick % FREIGHT_INTERVAL_TICKS),
@@ -119,7 +123,7 @@ function transferBatch(
       remaining,
       stored - (material === hold?.material ? hold.amount : 0),
     )
-    if (amount === 0) continue
+    if (amount <= 0) continue
     sourceInventory[material] = (sourceInventory[material] ?? 0) - amount
     destinationInventory[material] =
       (destinationInventory[material] ?? 0) + amount
