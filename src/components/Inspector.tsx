@@ -238,6 +238,7 @@ export default function Inspector() {
           <label className="dynamic-camera-toggle">
             <input
               type="checkbox"
+              name="depot-freight"
               checked={freight.status !== 'off'}
               onChange={(event) => setFreightEnabled(event.target.checked)}
             />
@@ -261,6 +262,7 @@ export default function Inspector() {
           <label className="dynamic-camera-toggle">
             <input
               type="checkbox"
+              name="spoil-workshop"
               checked={workshop.enabled}
               onChange={(event) => setWorkshopEnabled(event.target.checked)}
             />
@@ -289,6 +291,7 @@ export default function Inspector() {
           <label className="dynamic-camera-toggle">
             <input
               type="checkbox"
+              name="second-mining-crew"
               checked={secondCrew}
               onChange={(event) => setSecondCrew(event.target.checked)}
             />

@@ -211,6 +211,7 @@ export default function SettingsModal({
             <input
               ref={fileInputRef}
               name="import-save-file"
+              aria-label="Import save JSON"
               className="visually-hidden"
               type="file"
               accept="application/json,.json"
