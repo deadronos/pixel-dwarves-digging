@@ -177,3 +177,37 @@ ln -s "$PWD/node_modules" "$pacing_baseline_dir/node_modules"
 PACING_RESUME="$pacing_baseline_dir/b2.json" node tools/pacing-replay.mjs balanced 36000 b2
 PACING_RESUME="$pacing_baseline_dir/b2.json" node tools/pacing-replay.mjs expand 36000 b2
 ```
+
+## Final post-logistics summary (#115, #116, #117, #118)
+
+With surplus surface shipments (`#115`), depot-to-surface freight (`#116`), spoil workshops (`#117`), and the travel-gated second mining crew (`#118`) merged on `main`, five-seed replays show sustained excavation without storage deadlocks:
+
+| Milestone                               | 10-min mean (6,000 ticks) | 20-min mean (12,000 ticks) | Notes                                                |
+| --------------------------------------- | ------------------------: | -------------------------: | ---------------------------------------------------- |
+| Original #77 baseline                   |                      ~253 |                          — | ~3% of map in 10 min                                 |
+| PR #105 baseline                        |                      ~510 |                          — | Base dig/move/satchel tuning                         |
+| Pre-recovery baseline (`aea9908`)       |                       661 |                        832 | Default `balanced`; `b2` stalled at 25:34 (1,081)    |
+| PR #119 (`balanced` / `expand`)         |                 767 / 861 |              1,153 / 1,189 | Recovery + frontier depots                           |
+| Final `balanced` (services off)         |                       767 |                      1,153 | `c3` and `e5` hit 0 free storage by 20 min           |
+| Final full logistics (`expand` + all 4) |                       932 |                      1,254 | 69–79 free slots at 20 min; 0 freight disconnections |
+
+### Five-seed full logistics (`expand`, all services enabled)
+
+| Seed | 10 min | 20 min | Mean haul (20 min) | Free slots (20 min) | Shipped | Freight moved | Workshop stone |
+| ---- | -----: | -----: | -----------------: | ------------------: | ------: | ------------: | -------------: |
+| a1   |    986 |  1,268 |         48.0 cells |            73 / 144 |     734 |           672 |             29 |
+| b2   |    867 |  1,140 |         54.4 cells |            72 / 144 |     713 |           459 |             21 |
+| c3   |  1,037 |  1,364 |         51.6 cells |            69 / 144 |     820 |           583 |             20 |
+| d4   |    965 |  1,314 |         46.5 cells |            75 / 144 |     766 |           591 |             30 |
+| e5   |    805 |  1,182 |         54.6 cells |            79 / 144 |     691 |           759 |             29 |
+| Mean |    932 |  1,254 |         51.0 cells |            74 / 144 |     745 |           613 |             26 |
+
+At 60 minutes (36,000 ticks) on `b2` with full logistics enabled, the colony cleared **1,931** of 8,486 mineable blocks (**22.76%**), was still actively mining at tick **35,976** (`endBlocker: null`, longest no-dig gap `39.5 s`, longest blocked streak `20.6 s`), shipped `1,112` blocks, moved `596` blocks via freight (`0` disconnections), produced `22` stone in workshops, and held `56 / 144` free storage slots.
+
+### Reproduce final runs
+
+```sh
+node tools/pacing-replay.mjs balanced 12000 a1 b2 c3 d4 e5
+PACING_SHIPMENTS=surplus PACING_FREIGHT=1 PACING_WORKSHOP=1 PACING_SECOND_CREW=1 node tools/pacing-replay.mjs expand 12000 a1 b2 c3 d4 e5
+PACING_SHIPMENTS=surplus PACING_FREIGHT=1 PACING_WORKSHOP=1 PACING_SECOND_CREW=1 node tools/pacing-replay.mjs expand 36000 b2
+```
