@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { STARTER_DWARVES } from './content'
 import { createGameStore, GAME_STORAGE_KEY } from './state'
 
@@ -315,6 +315,56 @@ describe('createGameStore', () => {
         (store.getState().simulation as unknown as Record<string, unknown>),
     ).toBe(false)
     expect(store.getState().saveStatus).toBe('IMPORTED')
+  })
+
+  it('reports SAVE FAILED instead of throwing when setItem throws', () => {
+    const store = createGameStore('quota-test')
+    // jsdom: spying on the localStorage instance does not intercept calls.
+    const setItem = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('quota exceeded', 'QuotaExceededError')
+      })
+    try {
+      expect(() => store.getState().saveLocally()).not.toThrow()
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(store.getState().saveError).not.toBeNull()
+
+      expect(() => store.getState().setShipmentMode('spoil')).not.toThrow()
+      expect(store.getState().simulation.shipments?.mode).toBe('spoil')
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(store.getState().saveError).not.toBeNull()
+
+      store.getState().setPaused(false)
+      expect(() => {
+        while (store.getState().simulation.tick < 20) {
+          store.getState().tickSimulation()
+        }
+      }).not.toThrow()
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(store.getState().saveError).not.toBeNull()
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
+  it('importSave applies state and returns true when persisting fails', () => {
+    const store = createGameStore('import-quota-test')
+    const exported = store.getState().exportSave()
+    store.getState().newRun('other-seed')
+    const setItem = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('quota exceeded', 'QuotaExceededError')
+      })
+    try {
+      expect(store.getState().importSave(exported)).toBe(true)
+      expect(store.getState().simulation.world.seed).toBe('import-quota-test')
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(store.getState().saveError).not.toBeNull()
+    } finally {
+      setItem.mockRestore()
+    }
   })
 
   it('strips stray saveStatus when initializing store from a polluted local save', () => {

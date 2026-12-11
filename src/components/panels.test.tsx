@@ -6,6 +6,7 @@ import { createInitialSimulation, useGameStore } from '../game/state'
 import ControlBar from './ControlBar'
 import Hud from './Hud'
 import Inspector from './Inspector'
+import SettingsModal from './SettingsModal'
 
 describe('live UI panel components', () => {
   let container: HTMLDivElement | null = null
@@ -215,6 +216,53 @@ describe('live UI panel components', () => {
     })
     expect(dialog?.hasAttribute('open')).toBe(false)
     expect(document.activeElement).toBe(gearBtn)
+  })
+
+  it('resets importing and shows an error when reading the import file fails', async () => {
+    act(() => {
+      root?.render(<SettingsModal isOpen onClose={() => {}} />)
+    })
+    const input = container?.querySelector<HTMLInputElement>(
+      'input[name="import-save-file"]',
+    )
+    expect(input).not.toBeNull()
+    const file = new File(['x'], 'save.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', {
+      value: vi.fn().mockRejectedValue(new Error('read failed')),
+    })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    await act(async () => {
+      input?.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(useGameStore.getState().saveError).toContain('could not read')
+    expect(useGameStore.getState().saveStatus).toBe('IMPORT FAILED')
+    expect(container?.textContent).toContain('could not read the file')
+    const importButton = Array.from(
+      container?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).find((button) => button.textContent?.includes('import'))
+    expect(importButton?.textContent).toContain('import json')
+    expect(importButton?.disabled).toBe(false)
+  })
+
+  it('rejects an oversized import file without reading it', async () => {
+    act(() => {
+      root?.render(<SettingsModal isOpen onClose={() => {}} />)
+    })
+    const input = container?.querySelector<HTMLInputElement>(
+      'input[name="import-save-file"]',
+    )
+    const text = vi.fn().mockResolvedValue('{}')
+    const file = new File(['x'], 'save.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', { value: text })
+    Object.defineProperty(file, 'size', { value: 6 * 1024 * 1024 })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    await act(async () => {
+      input?.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(text).not.toHaveBeenCalled()
+    expect(useGameStore.getState().saveError).toContain('too large')
+    expect(useGameStore.getState().saveStatus).toBe('IMPORT FAILED')
+    expect(container?.textContent).toContain('import json')
   })
 
   it('renders streamlined ControlBar with time and policy controls', () => {
