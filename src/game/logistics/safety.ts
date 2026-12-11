@@ -32,6 +32,15 @@ export type DigSafety = {
 
 const digSafetyCache = new WeakMap<World, Map<string, DigSafety>>()
 
+function hasIdleHelper(state: SimulationState, stand: Position): boolean {
+  return state.dwarves.some(
+    (dwarf) =>
+      dwarf.task.kind === 'idle' &&
+      !dwarf.carrying &&
+      (dwarf.position.x !== stand.x || dwarf.position.y !== stand.y),
+  )
+}
+
 function digSafetyKey(
   state: SimulationState,
   stand: Position,
@@ -55,7 +64,18 @@ function digSafetyKey(
   const freightDepot = state.freight?.enabled
     ? state.freight.depotId
     : undefined
-  return `${stand.x}:${stand.y}|${target.x}:${target.y}|${state.policy.haulingPreference}|${freightDepot ?? ''}|${state.workshop?.enabled ?? false}|${reservations}`
+  // Only a straight-down dig into unsupported ground reaches the
+  // support-drop branch, whose verdict also depends on helper/material
+  // availability. All other digs return the same verdict regardless of
+  // either, so only support drops pay for the availability scan when
+  // keying the cache.
+  const supportFingerprint =
+    target.x === stand.x &&
+    target.y === stand.y - 1 &&
+    !isSupported(state.world, stand, target)
+      ? `${hasIdleHelper(state, stand)}:${chooseCommonConstructionMaterial(state, 1) ?? ''}`
+      : ''
+  return `${stand.x}:${stand.y}|${target.x}:${target.y}|${state.policy.haulingPreference}|${freightDepot ?? ''}|${state.workshop?.enabled ?? false}|${reservations}|${supportFingerprint}`
 }
 
 function assessSupportDropSafety(
@@ -69,13 +89,7 @@ function assessSupportDropSafety(
   }
 
   const recoveryMaterial = chooseCommonConstructionMaterial(state, 1)
-  const hasIdleHelper = state.dwarves.some(
-    (dwarf) =>
-      dwarf.task.kind === 'idle' &&
-      !dwarf.carrying &&
-      (dwarf.position.x !== stand.x || dwarf.position.y !== stand.y),
-  )
-  if (!hasIdleHelper && !recoveryMaterial) {
+  if (!hasIdleHelper(state, stand) && !recoveryMaterial) {
     return { safe: false, failure: 'support' }
   }
 
