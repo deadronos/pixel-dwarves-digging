@@ -55,7 +55,10 @@ export function canPrestige(
   return mode === 'full-clear' ? state.completed : state.discoveredRelics > 0
 }
 
-function prestigeReward(state: SimulationState, mode: PrestigeMode): number {
+export function prestigeReward(
+  state: SimulationState,
+  mode: PrestigeMode,
+): number {
   if (mode === 'full-clear') return 25 + Math.floor(state.totalCleared / 100)
   return 10 + state.discoveredRelics * 5
 }
