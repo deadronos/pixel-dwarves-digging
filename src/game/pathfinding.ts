@@ -429,7 +429,3 @@ export function findAdjacentConstructionPaths(
     cleared,
   )
 }
-
-export function findExposedSolids(world: World, from: Position): Position[] {
-  return findReachableExposedSolids(world, from).map(({ target }) => target)
-}

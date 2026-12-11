@@ -6,7 +6,6 @@ import {
 } from './content'
 import { generateWorld } from './generation'
 import {
-  cloneInventory,
   type DwarfState,
   EMPTY_INVENTORY,
   type PrestigeMode,
@@ -56,10 +55,7 @@ export function canPrestige(
   return mode === 'full-clear' ? state.completed : state.discoveredRelics > 0
 }
 
-export function prestigeReward(
-  state: SimulationState,
-  mode: PrestigeMode,
-): number {
+function prestigeReward(state: SimulationState, mode: PrestigeMode): number {
   if (mode === 'full-clear') return 25 + Math.floor(state.totalCleared / 100)
   return 10 + state.discoveredRelics * 5
 }
@@ -120,13 +116,5 @@ export function purchaseUpgrade(
     ...state,
     prestigeCurrency: state.prestigeCurrency - cost,
     upgrades: { ...state.upgrades, [upgrade]: state.upgrades[upgrade] + 1 },
-  }
-}
-
-export function cloneProgressionState(state: SimulationState): SimulationState {
-  return {
-    ...state,
-    inventory: cloneInventory(state.inventory),
-    upgrades: { ...state.upgrades },
   }
 }

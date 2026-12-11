@@ -2,7 +2,7 @@ import { canCompleteConstruction, returnMaterialToStorage } from '../buildings'
 import type { ConstructionOrder, Inventory, SimulationState } from '../types'
 import { hasActiveBuilder, hasReachableConstructionSite } from './storage'
 
-export function returnOrderMaterials(
+function returnOrderMaterials(
   state: SimulationState,
   order: ConstructionOrder,
 ): SimulationState | null {

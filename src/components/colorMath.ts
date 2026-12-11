@@ -28,7 +28,7 @@ function clampChannel(value: number): number {
 }
 
 /** Multiplies every channel by `factor` (0 keeps black, 1 is unchanged). */
-export function darkenRgb(rgb: Rgb, factor: number): Rgb {
+function darkenRgb(rgb: Rgb, factor: number): Rgb {
   return [
     clampChannel(rgb[0] * factor),
     clampChannel(rgb[1] * factor),
@@ -48,8 +48,4 @@ export function mixRgb(from: Rgb, to: Rgb, amount: number): Rgb {
     clampChannel(from[1] + (to[1] - from[1]) * t),
     clampChannel(from[2] + (to[2] - from[2]) * t),
   ]
-}
-
-export function mixHex(from: string, to: string, amount: number): string {
-  return rgbToHex(mixRgb(parseHexColor(from), parseHexColor(to), amount))
 }

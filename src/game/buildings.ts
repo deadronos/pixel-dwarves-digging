@@ -27,7 +27,7 @@ export function getPrimaryStockpile(world: World): BuildingState | null {
   return getCompletedBuildingByType(world, 'stockpile')
 }
 
-export function getStorageBuilding(
+function getStorageBuilding(
   world: World,
   buildingId: string,
 ): BuildingState | null {

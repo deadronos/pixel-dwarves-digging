@@ -61,9 +61,3 @@ export function scaffoldTextureFor(
   cache.set(key, texture)
   return texture
 }
-
-/** Drops every cached texture. Only used by tests. */
-export function clearScaffoldTextureCache(): void {
-  for (const texture of cache.values()) texture.dispose()
-  cache.clear()
-}
