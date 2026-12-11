@@ -479,6 +479,76 @@ describe('logistics helpers', () => {
     })
   })
 
+  it('re-assesses a support drop when an idle helper becomes available on the same world', () => {
+    const state = makeDropState(1)
+    const stand = { x: 2, y: 2 }
+    const target = { x: 2, y: 1 }
+
+    expect(assessDigSafety(state, stand, target)).toEqual({
+      safe: false,
+      failure: 'support',
+    })
+
+    const helper = {
+      id: 'dwarf-helper',
+      position: { x: 1, y: 1 },
+      movement: 'grounded' as const,
+      task: { kind: 'idle' as const, path: [], progress: 0 },
+      carrying: null,
+    }
+    const withHelper = { ...state, dwarves: [...state.dwarves, helper] }
+    expect(withHelper.world).toBe(state.world)
+    expect(assessDigSafety(withHelper, stand, target)).toEqual(
+      expect.objectContaining({
+        safe: true,
+        dropDistance: 1,
+        landing: { x: 2, y: 1 },
+      }),
+    )
+
+    expect(
+      assessDigSafety({ ...withHelper, dwarves: state.dwarves }, stand, target),
+    ).toEqual({
+      safe: false,
+      failure: 'support',
+    })
+  })
+
+  it('re-assesses a support drop when recovery material becomes available on the same world', () => {
+    const state = makeDropState(1)
+    const stand = { x: 2, y: 2 }
+    const target = { x: 2, y: 1 }
+
+    expect(assessDigSafety(state, stand, target)).toEqual({
+      safe: false,
+      failure: 'support',
+    })
+
+    const withMaterial = {
+      ...state,
+      inventory: { ...state.inventory, dirt: 1 },
+    }
+    expect(withMaterial.world).toBe(state.world)
+    expect(assessDigSafety(withMaterial, stand, target)).toEqual(
+      expect.objectContaining({
+        safe: true,
+        dropDistance: 1,
+        landing: { x: 2, y: 1 },
+      }),
+    )
+
+    expect(
+      assessDigSafety(
+        { ...withMaterial, inventory: state.inventory },
+        stand,
+        target,
+      ),
+    ).toEqual({
+      safe: false,
+      failure: 'support',
+    })
+  })
+
   it('allows a two-cell support drop only when the lower landing is routed', () => {
     const state = makeDropState(2, false, true)
 
