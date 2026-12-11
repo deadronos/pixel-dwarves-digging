@@ -83,7 +83,7 @@ describe('startPrestige', () => {
 
   it('pays less for a relic reset than a full clear, flat regardless of relic count', () => {
     const filledOut = { ...makeState(), totalCleared: 8531 }
-    for (const discoveredRelics of [1, 20, 100, 1500]) {
+    for (const discoveredRelics of [0, 1, 20, 100, 1500]) {
       const state = { ...filledOut, discoveredRelics }
       expect(prestigeReward(state, 'relic')).toBe(15)
       expect(prestigeReward(state, 'relic')).toBeLessThan(

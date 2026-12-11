@@ -135,6 +135,7 @@ export function createInitialSimulation(
 
 const SAVE_FAILED_MESSAGE =
   'Could not save locally — browser storage is full or unavailable.'
+const EXPORT_FAILED_MESSAGE = 'Could not export save — serialization failed.'
 
 // Non-throwing: a quota/blocked-storage error must never escape into the
 // tick interval or a setter that already applied its state change.
@@ -189,6 +190,7 @@ export function createGameStore(
           },
         },
         saveStatus: 'DIRTY',
+        saveError: null,
       })),
     setMaterialPriority: (material, enabled) =>
       set((current) => ({
@@ -203,11 +205,13 @@ export function createGameStore(
           },
         },
         saveStatus: 'DIRTY',
+        saveError: null,
       })),
     setConstructionPolicy: (constructionPolicy) =>
       set((current) => ({
         simulation: { ...current.simulation, constructionPolicy },
         saveStatus: 'DIRTY',
+        saveError: null,
       })),
     setShipmentMode: (mode) => {
       const current = get().simulation
@@ -247,9 +251,23 @@ export function createGameStore(
       const autosaved =
         Math.floor(simulation.tick / AUTOSAVE_INTERVAL_TICKS) >
         Math.floor(current.simulation.tick / AUTOSAVE_INTERVAL_TICKS)
-      const fields = autosaved
-        ? saveFields(writeLocalSave(simulation), 'SAVED')
-        : { saveStatus: 'DIRTY' as SaveStatus, saveError: current.saveError }
+      // Keep a FAILED status (and its message) until the next save attempt:
+      // downgrading to DIRTY here would leave the stale error text attached
+      // to an innocent-looking status.
+      const failed =
+        current.saveStatus === 'SAVE FAILED' ||
+        current.saveStatus === 'IMPORT FAILED'
+      let fields: ReturnType<typeof saveFields>
+      if (autosaved) {
+        fields = saveFields(writeLocalSave(simulation), 'SAVED')
+      } else if (failed) {
+        fields = {
+          saveStatus: current.saveStatus,
+          saveError: current.saveError,
+        }
+      } else {
+        fields = { saveStatus: 'DIRTY', saveError: null }
+      }
       // Only touch saveStatus when it changes, so selectors on it stay quiet.
       set(
         fields.saveStatus === current.saveStatus &&
@@ -288,9 +306,14 @@ export function createGameStore(
       return get().importSave(payload)
     },
     exportSave: () => {
-      const payload = serializeState(get().simulation)
-      set({ saveStatus: 'EXPORTED', saveError: null })
-      return payload
+      try {
+        const payload = serializeState(get().simulation)
+        set({ saveStatus: 'EXPORTED', saveError: null })
+        return payload
+      } catch {
+        set({ saveStatus: 'SAVE FAILED', saveError: EXPORT_FAILED_MESSAGE })
+        return ''
+      }
     },
     importSave: (payload) => {
       const result = parseSave(payload)

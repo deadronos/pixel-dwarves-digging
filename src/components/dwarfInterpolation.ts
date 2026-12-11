@@ -46,8 +46,8 @@ export const SNAP_MARGIN_TILES = 0.5
 
 /** Most tiles a dwarf can legally walk in one tick, given upgrades and speed. */
 export function maxWalkPerTick(upgrades: WalkUpgrades, speed: number): number {
-  // The satchel only helps while hauling, but treating it as always-on keeps
-  // this an upper bound, which is what the threshold needs.
+  // The satchel does not affect movement at all (see above); counting it
+  // anyway keeps this an upper bound, which is what the threshold needs.
   const tilesPerStep =
     1 + Math.max(0, upgrades.moveSpeed) + Math.max(0, upgrades.satchel)
   return tilesPerStep * Math.max(1, speed)

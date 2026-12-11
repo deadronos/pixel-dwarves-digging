@@ -80,8 +80,9 @@ function sampleIdle(state, counts) {
   // The probe world is a shallow copy with its own identity, so the
   // dig-safety cache (a WeakMap keyed by world object) is not shared with
   // the real world. But the spread also copies the `topologyKey` reference,
-  // so the topology-keyed path/search caches ARE primed/shared. Harmless:
-  // identical world, identical results.
+  // so the topology-keyed path/search caches ARE primed/shared — unless the
+  // world has no topologyKey yet, in which case each copy lazily gets its
+  // own. Harmless either way: identical world, identical results.
   const probe = { ...state, world: { ...state.world } }
   for (const dwarf of probe.dwarves) {
     if (
