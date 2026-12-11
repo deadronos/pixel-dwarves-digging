@@ -6,7 +6,6 @@ import {
 } from './content'
 import { generateWorld } from './generation'
 import {
-  cloneInventory,
   type DwarfState,
   EMPTY_INVENTORY,
   type PrestigeMode,
@@ -120,13 +119,5 @@ export function purchaseUpgrade(
     ...state,
     prestigeCurrency: state.prestigeCurrency - cost,
     upgrades: { ...state.upgrades, [upgrade]: state.upgrades[upgrade] + 1 },
-  }
-}
-
-export function cloneProgressionState(state: SimulationState): SimulationState {
-  return {
-    ...state,
-    inventory: cloneInventory(state.inventory),
-    upgrades: { ...state.upgrades },
   }
 }

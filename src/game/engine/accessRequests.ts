@@ -19,7 +19,7 @@ import {
   taskKey,
 } from './targeting'
 
-export function resolveAccessRequests(state: SimulationState): SimulationState {
+function resolveAccessRequests(state: SimulationState): SimulationState {
   return {
     ...state,
     accessRequests: state.accessRequests.map((request) => {

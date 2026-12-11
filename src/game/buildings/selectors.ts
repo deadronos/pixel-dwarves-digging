@@ -24,13 +24,3 @@ export function getCompletedBuildingByType(
     ) ?? null
   )
 }
-
-export function hasCompletedBuildingType(
-  world: World,
-  type: BuildingState['type'],
-): boolean {
-  return world.buildings.some(
-    (building) =>
-      building.type === type && building.construction === 'completed',
-  )
-}

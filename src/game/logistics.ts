@@ -37,7 +37,7 @@ export {
   selectStorageDestination,
 } from './logistics/storage'
 
-export function isBootstrapActive(state: SimulationState): boolean {
+function isBootstrapActive(state: SimulationState): boolean {
   return state.safety.phase === 'bootstrap'
 }
 
