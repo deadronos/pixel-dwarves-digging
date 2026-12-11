@@ -77,8 +77,11 @@ function increment(counts, key) {
 }
 
 function sampleIdle(state, counts) {
-  // Give the observer a separate world identity so it cannot prime the
-  // engine's dig-safety cache ahead of the next tick.
+  // The probe world is a shallow copy with its own identity, so the
+  // dig-safety cache (a WeakMap keyed by world object) is not shared with
+  // the real world. But the spread also copies the `topologyKey` reference,
+  // so the topology-keyed path/search caches ARE primed/shared. Harmless:
+  // identical world, identical results.
   const probe = { ...state, world: { ...state.world } }
   for (const dwarf of probe.dwarves) {
     if (

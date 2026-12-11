@@ -294,7 +294,7 @@ export default function Inspector() {
               {workshop.produced.toLocaleString()} workshop{' '}
               {workshop.produced === 1 ? 'batch' : 'batches'} this run
               {workshop.produced > 0 &&
-                ` · ${workshop.inputsConsumed.toLocaleString()} spoil → ${workshop.stoneProduced.toLocaleString()} stone`}
+                ` · ${workshop.inputsConsumed.toLocaleString()} inputs → ${workshop.stoneProduced.toLocaleString()} stone`}
             </p>
           )}
           {workshop.enabled && (
@@ -306,12 +306,12 @@ export default function Inspector() {
                     ? 'Waiting for a completed depot or outpost.'
                     : workshop.input
                       ? `${WORKSHOP_INPUT_AMOUNT} ${BLOCK_LABELS[workshop.input]} → ${WORKSHOP_OUTPUT_AMOUNT} Stone at ${workshop.site.type} (${workshop.site.position.x}, ${workshop.site.position.y}) · next in ${nextWorkshopSeconds}s at 1×.`
-                      : 'Waiting for spare common spoil at a depot or outpost.'}
+                      : 'Waiting for spare common spoil or stone at a depot or outpost.'}
               </p>
               <p className="muted-copy">
-                Processes {WORKSHOP_INPUT_AMOUNT} common spoil →{' '}
-                {WORKSHOP_OUTPUT_AMOUNT} Stone every {workshopIntervalSeconds}s
-                at 1×. Keeps {SHIPMENT_RESERVES.common} of each other common
+                Processes {WORKSHOP_INPUT_AMOUNT} surplus common spoil or stone
+                → {WORKSHOP_OUTPUT_AMOUNT} Stone every {workshopIntervalSeconds}
+                s at 1×. Keeps {SHIPMENT_RESERVES.common} of each other common
                 material, {SHIPMENT_RESERVES.stone} stone, and construction and
                 emergency supplies.
               </p>

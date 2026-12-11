@@ -286,10 +286,6 @@ h1 {
   background: #232a22;
 }
 
-.inventory-minerals .inventory-item:nth-child(2n) {
-  border-right: 0;
-}
-
 .inventory-item {
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr);
@@ -300,6 +296,10 @@ h1 {
   color: #9ca889;
   font-size: 10px;
   white-space: nowrap;
+}
+
+.inventory-minerals .inventory-item:nth-child(2n) {
+  border-right: 0;
 }
 
 .inventory-name {
@@ -494,20 +494,6 @@ select {
   cursor: pointer;
 }
 
-.action-button:hover:not(:disabled),
-.control-button:hover:not(:disabled),
-.priority-toggle:hover {
-  border-color: #b89d64;
-  color: #dfbd62;
-}
-
-.action-button:disabled,
-.control-button:disabled,
-.upgrade-row:disabled {
-  cursor: not-allowed;
-  opacity: 0.38;
-}
-
 .action-button {
   border-color: #b89d64;
   background: #574831;
@@ -553,6 +539,27 @@ select {
   white-space: nowrap;
 }
 
+.priority-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.action-button:disabled,
+.control-button:disabled,
+.upgrade-row:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+.action-button:hover:not(:disabled),
+.control-button:hover:not(:disabled),
+.priority-toggle:hover {
+  border-color: #b89d64;
+  color: #dfbd62;
+}
+
 .control-bar {
   display: flex;
   flex-wrap: wrap;
@@ -595,13 +602,6 @@ select {
   border-color: #dfbd62;
   background: #574831;
   color: #dfbd62;
-}
-
-.priority-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
 }
 
 .priority-toggle input {

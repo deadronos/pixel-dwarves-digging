@@ -28,11 +28,13 @@ export type DwarfTrack = {
 }
 
 /**
- * A simulation step moves a dwarf up to `1 + moveSpeed` path tiles, plus the
- * satchel when it is hauling (`advanceMovement` in `engine/advancement.ts`),
- * and one tick runs `speed` steps. Upgrades are uncapped, so the threshold
- * has to be derived from the real budget rather than hard-coded: with any
- * upgrades a fixed few-tile limit would snap ordinary walking.
+ * A simulation step moves a dwarf up to `1 + moveSpeed` path tiles — the
+ * satchel adds nothing there (`advanceMovement` in `engine/advancement.ts`)
+ * — and one tick runs `speed` steps. `maxWalkPerTick` below still counts the
+ * satchel as always-on, deliberately: this threshold only needs an upper
+ * bound. Upgrades are uncapped, so the threshold has to be derived from the
+ * real budget rather than hard-coded: with any upgrades a fixed few-tile
+ * limit would snap ordinary walking.
  */
 export type WalkUpgrades = {
   moveSpeed: number
