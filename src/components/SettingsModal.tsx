@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../game/state'
 
 const REVOKE_DELAY_MS = 1000
+// Saves are ~21KB fresh; 5MB leaves generous headroom while keeping a
+// hostile/huge file from freezing the tab in JSON.parse.
+const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024
 
 export function downloadSave(payload: string) {
   const blob = new Blob([payload], { type: 'application/json' })
@@ -94,9 +97,24 @@ export default function SettingsModal({
 
   const handleImport = async (file: File | undefined) => {
     if (!file) return
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      useGameStore.setState({
+        saveError: 'Import failed — file is too large.',
+        saveStatus: 'IMPORT FAILED',
+      })
+      return
+    }
     setImporting(true)
-    importSave(await file.text())
-    setImporting(false)
+    try {
+      importSave(await file.text())
+    } catch {
+      useGameStore.setState({
+        saveError: 'Import failed — could not read the file.',
+        saveStatus: 'IMPORT FAILED',
+      })
+    } finally {
+      setImporting(false)
+    }
   }
 
   const handleCopySeed = async () => {

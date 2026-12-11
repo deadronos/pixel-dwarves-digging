@@ -45,6 +45,7 @@ export type SaveStatus =
   | 'IMPORTED'
   | 'IMPORTED WITH RECOVERY'
   | 'IMPORT FAILED'
+  | 'SAVE FAILED'
   | 'NEW RUN'
   | 'RESET'
   | 'PRESTIGED'
@@ -132,10 +133,30 @@ export function createInitialSimulation(
   }
 }
 
-function writeLocalSave(simulation: SimulationState): void {
-  if (typeof window !== 'undefined' && window.localStorage) {
+const SAVE_FAILED_MESSAGE =
+  'Could not save locally — browser storage is full or unavailable.'
+
+// Non-throwing: a quota/blocked-storage error must never escape into the
+// tick interval or a setter that already applied its state change.
+function writeLocalSave(simulation: SimulationState): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false
     window.localStorage.setItem(GAME_STORAGE_KEY, serializeState(simulation))
+    return true
+  } catch {
+    return false
   }
+}
+
+// The store fields for a local-save attempt: the caller's success status,
+// or SAVE FAILED + message when storage rejected the write.
+function saveFields(
+  saved: boolean,
+  successStatus: SaveStatus,
+): Pick<GameStore, 'saveStatus' | 'saveError'> {
+  return saved
+    ? { saveStatus: successStatus, saveError: null }
+    : { saveStatus: 'SAVE FAILED', saveError: SAVE_FAILED_MESSAGE }
 }
 
 export function createGameStore(
@@ -194,8 +215,8 @@ export function createGameStore(
         ...current,
         shipments: { mode, shipped: current.shipments?.shipped ?? 0 },
       }
-      writeLocalSave(simulation)
-      set({ simulation, saveStatus: 'SAVED', saveError: null })
+      const saved = writeLocalSave(simulation)
+      set({ simulation, ...saveFields(saved, 'SAVED') })
     },
     setFreightEnabled: (enabled) => {
       set(({ simulation }) => ({
@@ -226,14 +247,16 @@ export function createGameStore(
       const autosaved =
         Math.floor(simulation.tick / AUTOSAVE_INTERVAL_TICKS) >
         Math.floor(current.simulation.tick / AUTOSAVE_INTERVAL_TICKS)
-      const saveStatus: SaveStatus = autosaved ? 'SAVED' : 'DIRTY'
+      const fields = autosaved
+        ? saveFields(writeLocalSave(simulation), 'SAVED')
+        : { saveStatus: 'DIRTY' as SaveStatus, saveError: current.saveError }
       // Only touch saveStatus when it changes, so selectors on it stay quiet.
       set(
-        saveStatus === current.saveStatus
+        fields.saveStatus === current.saveStatus &&
+          fields.saveError === current.saveError
           ? { simulation }
-          : { simulation, saveStatus },
+          : { simulation, ...fields },
       )
-      if (autosaved) writeLocalSave(simulation)
     },
     startSimulation: () => {
       if (intervalId) return
@@ -246,14 +269,21 @@ export function createGameStore(
       }
     },
     saveLocally: () => {
-      writeLocalSave(get().simulation)
-      set({ saveStatus: 'SAVED', saveError: null })
+      set(saveFields(writeLocalSave(get().simulation), 'SAVED'))
     },
     loadLocalSave: () => {
-      if (typeof window === 'undefined' || !window.localStorage) return false
-      const payload =
-        window.localStorage.getItem(GAME_STORAGE_KEY) ??
-        window.localStorage.getItem(LEGACY_GAME_STORAGE_KEY)
+      let payload: string | null
+      try {
+        // Accessing localStorage itself can throw SecurityError in a
+        // storage-blocked browser/sandboxed iframe; the initialized
+        // simulation is the fallback.
+        if (typeof window === 'undefined' || !window.localStorage) return false
+        payload =
+          window.localStorage.getItem(GAME_STORAGE_KEY) ??
+          window.localStorage.getItem(LEGACY_GAME_STORAGE_KEY)
+      } catch {
+        return false
+      }
       if (!payload) return false
       return get().importSave(payload)
     },
@@ -268,15 +298,16 @@ export function createGameStore(
         set({ saveError: result.error, saveStatus: 'IMPORT FAILED' })
         return false
       }
+      const saved = writeLocalSave(result.state)
       set({
         simulation: result.state,
-        saveError: null,
-        saveStatus:
+        ...saveFields(
+          saved,
           result.recoveredAccessOrders && result.recoveredAccessOrders > 0
             ? 'IMPORTED WITH RECOVERY'
             : 'IMPORTED',
+        ),
       })
-      writeLocalSave(result.state)
       return true
     },
     newRun: (nextSeed = randomStarterSeed()) => {
@@ -292,34 +323,26 @@ export function createGameStore(
         ),
         ...resetRunLogistics(current),
       }
-      set({
-        simulation,
-        saveStatus: 'NEW RUN',
-        saveError: null,
-      })
-      writeLocalSave(simulation)
+      const saved = writeLocalSave(simulation)
+      set({ simulation, ...saveFields(saved, 'NEW RUN') })
     },
     resetProgress: () => {
       const simulation = createInitialSimulation(randomStarterSeed())
-      set({
-        simulation,
-        saveStatus: 'RESET',
-        saveError: null,
-      })
-      writeLocalSave(simulation)
+      const saved = writeLocalSave(simulation)
+      set({ simulation, ...saveFields(saved, 'RESET') })
     },
     prestige: (mode) => {
       const current = get().simulation
       if (!canPrestige(current, mode)) return false
       const simulation = startPrestige(current, mode)
-      set({ simulation, saveStatus: 'PRESTIGED', saveError: null })
-      writeLocalSave(simulation)
+      const saved = writeLocalSave(simulation)
+      set({ simulation, ...saveFields(saved, 'PRESTIGED') })
       return true
     },
     buyUpgrade: (upgrade) => {
       const simulation = purchaseUpgrade(get().simulation, upgrade)
-      set({ simulation, saveError: null, saveStatus: 'SAVED' })
-      writeLocalSave(simulation)
+      const saved = writeLocalSave(simulation)
+      set({ simulation, ...saveFields(saved, 'SAVED') })
     },
   }))
 
