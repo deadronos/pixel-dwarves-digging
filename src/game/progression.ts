@@ -60,7 +60,7 @@ export function prestigeReward(
   mode: PrestigeMode,
 ): number {
   if (mode === 'full-clear') return 25 + Math.floor(state.totalCleared / 100)
-  return 10 + Math.min(state.discoveredRelics, 1) * 5
+  return 15
 }
 
 export function resetRunLogistics(

@@ -330,6 +330,12 @@ describe('createGameStore', () => {
       expect(store.getState().saveStatus).toBe('SAVE FAILED')
       expect(store.getState().saveError).not.toBeNull()
 
+      // A non-autosave tick must not downgrade SAVE FAILED to DIRTY with the
+      // stale message attached; the failure stays until the next retry.
+      store.getState().tickSimulation()
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(store.getState().saveError).not.toBeNull()
+
       expect(() => store.getState().setShipmentMode('spoil')).not.toThrow()
       expect(store.getState().simulation.shipments?.mode).toBe('spoil')
       expect(store.getState().saveStatus).toBe('SAVE FAILED')
@@ -343,6 +349,13 @@ describe('createGameStore', () => {
       }).not.toThrow()
       expect(store.getState().saveStatus).toBe('SAVE FAILED')
       expect(store.getState().saveError).not.toBeNull()
+
+      expect(() => store.getState().setFreightEnabled(true)).not.toThrow()
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(() => store.getState().setWorkshopEnabled(true)).not.toThrow()
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
+      expect(() => store.getState().setSecondCrew(true)).not.toThrow()
+      expect(store.getState().saveStatus).toBe('SAVE FAILED')
     } finally {
       setItem.mockRestore()
     }

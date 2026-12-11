@@ -214,7 +214,10 @@ export default function SettingsModal({
             <button
               type="button"
               className="control-button"
-              onClick={() => downloadSave(exportSave())}
+              onClick={() => {
+                const payload = exportSave()
+                if (payload) downloadSave(payload)
+              }}
             >
               export json
             </button>
