@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blockToId } from './blocks'
 import { STARTER_DWARVES } from './content'
-import { startPrestige } from './progression'
+import { prestigeReward, startPrestige } from './progression'
 import { EMPTY_INVENTORY, type SimulationState } from './types'
 
 function makeState(): SimulationState {
@@ -79,5 +79,16 @@ describe('startPrestige', () => {
     expect(result.prestigeCurrency).toBeGreaterThan(state.prestigeCurrency)
     expect(result.world.runNumber).toBe(3)
     expect(result.shipments).toEqual({ mode: 'surplus', shipped: 0 })
+  })
+
+  it('pays less for a relic reset than a full clear, flat regardless of relic count', () => {
+    const filledOut = { ...makeState(), totalCleared: 8531 }
+    for (const discoveredRelics of [1, 20, 100, 1500]) {
+      const state = { ...filledOut, discoveredRelics }
+      expect(prestigeReward(state, 'relic')).toBe(15)
+      expect(prestigeReward(state, 'relic')).toBeLessThan(
+        prestigeReward(state, 'full-clear'),
+      )
+    }
   })
 })
