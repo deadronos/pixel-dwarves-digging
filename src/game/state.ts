@@ -272,10 +272,18 @@ export function createGameStore(
       set(saveFields(writeLocalSave(get().simulation), 'SAVED'))
     },
     loadLocalSave: () => {
-      if (typeof window === 'undefined' || !window.localStorage) return false
-      const payload =
-        window.localStorage.getItem(GAME_STORAGE_KEY) ??
-        window.localStorage.getItem(LEGACY_GAME_STORAGE_KEY)
+      let payload: string | null
+      try {
+        // Accessing localStorage itself can throw SecurityError in a
+        // storage-blocked browser/sandboxed iframe; the initialized
+        // simulation is the fallback.
+        if (typeof window === 'undefined' || !window.localStorage) return false
+        payload =
+          window.localStorage.getItem(GAME_STORAGE_KEY) ??
+          window.localStorage.getItem(LEGACY_GAME_STORAGE_KEY)
+      } catch {
+        return false
+      }
       if (!payload) return false
       return get().importSave(payload)
     },

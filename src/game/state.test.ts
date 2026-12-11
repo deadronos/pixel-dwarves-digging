@@ -367,6 +367,22 @@ describe('createGameStore', () => {
     }
   })
 
+  it('returns false instead of throwing when getItem throws on load', () => {
+    const store = createGameStore('load-throws-test')
+    // jsdom: spying on the localStorage instance does not intercept calls.
+    const getItem = vi
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(() => {
+        throw new DOMException('storage blocked', 'SecurityError')
+      })
+    try {
+      expect(() => store.getState().loadLocalSave()).not.toThrow()
+      expect(store.getState().loadLocalSave()).toBe(false)
+    } finally {
+      getItem.mockRestore()
+    }
+  })
+
   it('strips stray saveStatus when initializing store from a polluted local save', () => {
     const store = createGameStore('local-polluted-seed')
     const exported = JSON.parse(store.getState().exportSave()) as {
