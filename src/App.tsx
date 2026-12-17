@@ -24,6 +24,7 @@ function WorldStage({
     (state) => state.simulation.constructionOrders,
   )
   const upgrades = useGameStore((state) => state.simulation.upgrades)
+  const lastEvents = useGameStore((state) => state.lastEvents)
   const speed = useGameStore((state) => state.speed)
   const paused = useGameStore((state) => state.paused)
   const dynamicCameraEnabled = useGameStore(
@@ -35,6 +36,7 @@ function WorldStage({
       dwarves={dwarves}
       constructionOrders={constructionOrders}
       upgrades={upgrades}
+      lastEvents={lastEvents}
       speed={speed}
       paused={paused}
       dynamicCameraEnabled={dynamicCameraEnabled}

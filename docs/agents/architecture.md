@@ -86,6 +86,14 @@ connects the two.
   `miningFeedback.ts` holds the pure progress/stage maths and `blockArt.ts` +
   `blockTexture.ts` the crack and carried-block art. One cut-out quad per active
   dig, never one per block
+- `src/components/FxLayer.tsx` — pooled particle, freight pulse and floating
+  micro-popup layer at `z = 1.2` driven by `lastEvents`. Renders particles and
+  moving freight packets via a single `InstancedMesh` and micro-popups via a
+  bounded pool of pixel-font quads, waking demand rendering only while FX are
+  alive and clearing on world reset. `fxState.ts` holds the pure pooled FX
+  simulation, 4× burst throttling and freight path interpolation, `fxPopupArt.ts`
+  renders the outlined pixel-font popup RGBA bitmaps, and `fxPopupTexture.ts`
+  manages the bounded LRU `DataTexture` cache
 - `src/components/Hud.tsx`, `Inspector.tsx`, `ControlBar.tsx`,
   `SettingsModal.tsx` — DOM UI
 
