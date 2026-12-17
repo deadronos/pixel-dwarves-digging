@@ -100,11 +100,14 @@ connects the two.
   renders the outlined pixel-font popup RGBA bitmaps, and `fxPopupTexture.ts`
   manages the bounded LRU `DataTexture` cache
 - `src/components/Hud.tsx`, `Inspector.tsx`, `ControlBar.tsx`,
-  `SettingsModal.tsx` — DOM UI (compact single-row header, pinned Stone +
-  Minerals with collapsible zero-count spoils, HUD mute toggle, Settings
-  audio controls, and the 3-tab Colony / Logistics / Upgrades Inspector);
+  `SettingsModal.tsx`, `PrestigeSummaryModal.tsx` — DOM UI (compact single-row
+  header, pinned Stone + Minerals with collapsible zero-count spoils, HUD mute
+  toggle, Settings audio/shortcuts reference, the 3-tab Colony / Logistics /
+  Upgrades Inspector, and the Prestige Run Summary confirmation modal);
   `throughputTracker.ts` holds the pure rolling 60-second throughput ring
-  buffer for the Inspector sparkline
+  buffer and run-peak rate for the Inspector sparkline and prestige summary;
+  `keyboardShortcuts.ts` holds the pure global shortcut key-mapping, focus/modal
+  guards, and dwarf-selection cycling math
 
 ## Audio
 

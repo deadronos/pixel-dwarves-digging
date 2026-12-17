@@ -153,6 +153,8 @@ describe('throughputTracker', () => {
     expect(summary.blocksPerMin).toBeCloseTo(20, 5)
     expect(summary.stonePerMin).toBeCloseTo(-20, 5)
     expect(summary.sparklinePoints).toHaveLength(THROUGHPUT_BUCKET_COUNT)
+    expect(summary.peakBlocksPerMin).toBeCloseTo(20, 5)
+    expect(summary.runPeakBlocksPerMin).toBeCloseTo(120, 5)
   })
 
   it('caps large tick jumps to the bounded ring buffer size', () => {
@@ -200,6 +202,7 @@ describe('throughputTracker', () => {
     )
     expect(nextRun.buckets).toEqual([])
     expect(nextRun.lastTick).toBe(0)
+    expect(getThroughputSummary(nextRun).runPeakBlocksPerMin).toBe(0)
 
     // Seed change at same runNumber (resetProgress / import)
     const newSeed = sampleThroughput(

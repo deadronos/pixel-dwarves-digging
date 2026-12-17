@@ -44,6 +44,10 @@ import {
 } from './cameraTracking'
 import DwarfLayer, { DWARF_COLORS } from './DwarfLayer'
 import FxLayer from './FxLayer'
+import {
+  cycleDwarfSelection,
+  type DwarfCycleDirection,
+} from './keyboardShortcuts'
 import MiningLayer from './MiningLayer'
 import TerrainLayer from './TerrainLayer'
 import {
@@ -63,6 +67,16 @@ const RECOVERY_FOCUS_ZOOM = 12
 const PATH_COLOR = '#7ee8fa'
 const PATH_DASH_HALF_WIDTH = 0.045
 
+export type CameraCommand = {
+  id: number
+  kind: 'recenter' | 'fit' | 'zoom-in' | 'zoom-out'
+}
+
+export type DwarfCycleCommand = {
+  id: number
+  direction: DwarfCycleDirection
+}
+
 type WorldCanvasProps = {
   world: World
   dwarves: DwarfState[]
@@ -74,12 +88,11 @@ type WorldCanvasProps = {
   dynamicCameraEnabled: boolean
   onTemporaryPauseChange: (paused: boolean) => void
   recoveryFocus: Position | null
+  cameraCommand?: CameraCommand | null
+  dwarfCycleCommand?: DwarfCycleCommand | null
 }
 
-type CameraAction = {
-  id: number
-  kind: 'recenter' | 'fit' | 'zoom-in' | 'zoom-out'
-}
+type CameraAction = CameraCommand
 
 type SceneBridge = {
   camera: Camera
@@ -727,7 +740,15 @@ function DwarfCard({
 }
 
 export default function WorldCanvas(props: WorldCanvasProps) {
-  const { world, dwarves, constructionOrders, upgrades, recoveryFocus } = props
+  const {
+    world,
+    dwarves,
+    constructionOrders,
+    upgrades,
+    recoveryFocus,
+    cameraCommand,
+    dwarfCycleCommand,
+  } = props
   const [cameraAction, setCameraAction] = useState<CameraAction | null>(null)
   const [selectedDwarfId, setSelectedDwarfId] = useState<string | null>(null)
   const [followSelectedDwarf, setFollowSelectedDwarf] = useState(false)
@@ -802,6 +823,43 @@ export default function WorldCanvas(props: WorldCanvasProps) {
     }
     setCameraAction((prev) => ({ id: (prev?.id ?? 0) + 1, kind }))
   }
+
+  const lastCameraCommandId = useRef<number | null>(null)
+  const onCameraCommand = useEffectEvent((kind: CameraAction['kind']) => {
+    dispatchCameraAction(kind)
+  })
+
+  useEffect(() => {
+    if (!cameraCommand || cameraCommand.id === lastCameraCommandId.current) {
+      return
+    }
+    lastCameraCommandId.current = cameraCommand.id
+    onCameraCommand(cameraCommand.kind)
+  }, [cameraCommand])
+
+  const lastDwarfCycleId = useRef<number | null>(null)
+  const onDwarfCycleCommand = useEffectEvent(
+    (direction: DwarfCycleDirection) => {
+      const nextDwarfId = cycleDwarfSelection(
+        dwarves,
+        selectedDwarfId,
+        direction,
+      )
+      if (!nextDwarfId) return
+      setSelectedDwarfId(nextDwarfId)
+    },
+  )
+
+  useEffect(() => {
+    if (
+      !dwarfCycleCommand ||
+      dwarfCycleCommand.id === lastDwarfCycleId.current
+    ) {
+      return
+    }
+    lastDwarfCycleId.current = dwarfCycleCommand.id
+    onDwarfCycleCommand(dwarfCycleCommand.direction)
+  }, [dwarfCycleCommand])
 
   const pointerOffsetFromEvent = (
     event: { clientX: number; clientY: number },

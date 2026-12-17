@@ -11,7 +11,8 @@ import {
 import { UPGRADE_COSTS } from '../game/progression'
 import { selectInspectorViewModel } from '../game/selectors'
 import { SIMULATION_TICK_MS, useGameStore } from '../game/state'
-import type { ShipmentMode, UpgradeLevels } from '../game/types'
+import type { PrestigeMode, ShipmentMode, UpgradeLevels } from '../game/types'
+import PrestigeSummaryModal from './PrestigeSummaryModal'
 import {
   createThroughputTracker,
   formatThroughputRate,
@@ -179,6 +180,8 @@ function ThroughputSparkline({ summary }: { summary: ThroughputSummary }) {
 
 export default function Inspector() {
   const [activeTab, setActiveTab] = useState<InspectorTab>('colony')
+  const [pendingPrestigeMode, setPendingPrestigeMode] =
+    useState<PrestigeMode | null>(null)
   const tabRefs = useRef<
     Partial<Record<InspectorTab, HTMLButtonElement | null>>
   >({})
@@ -223,6 +226,19 @@ export default function Inspector() {
     inspector.dwarfCounts.onTask,
     inspector.dwarfCounts.total,
   ])
+
+  const canConfirmPendingPrestige =
+    pendingPrestigeMode === 'full-clear'
+      ? inspector.prestige.canFullClear
+      : pendingPrestigeMode === 'relic'
+        ? inspector.prestige.canRelicReset
+        : false
+
+  useEffect(() => {
+    if (pendingPrestigeMode && !canConfirmPendingPrestige) {
+      setPendingPrestigeMode(null)
+    }
+  }, [pendingPrestigeMode, canConfirmPendingPrestige])
 
   const throughput = getThroughputSummary(tracker)
   const { freight, workshop, secondCrew, mainStockpile, storageDiagnostics } =
@@ -760,7 +776,7 @@ export default function Inspector() {
               type="button"
               className="action-button"
               disabled={!inspector.prestige.canFullClear}
-              onClick={() => prestige('full-clear')}
+              onClick={() => setPendingPrestigeMode('full-clear')}
             >
               full clear
             </button>
@@ -768,7 +784,7 @@ export default function Inspector() {
               type="button"
               className="action-button"
               disabled={!inspector.prestige.canRelicReset}
-              onClick={() => prestige('relic')}
+              onClick={() => setPendingPrestigeMode('relic')}
             >
               relic reset
             </button>
@@ -805,6 +821,32 @@ export default function Inspector() {
           </div>
         </div>
       </div>
+
+      <PrestigeSummaryModal
+        isOpen={pendingPrestigeMode !== null}
+        mode={pendingPrestigeMode}
+        runNumber={inspector.runNumber}
+        seed={inspector.seed}
+        tick={inspector.tick}
+        totalCleared={inspector.totalCleared}
+        progressPercent={inspector.progress}
+        peakBlocksPerMin={throughput.runPeakBlocksPerMin}
+        discoveredRelics={inspector.discoveredRelics}
+        currentCurrency={inspector.prestige.currency}
+        reward={
+          pendingPrestigeMode === 'full-clear'
+            ? inspector.prestige.fullClearReward
+            : pendingPrestigeMode === 'relic'
+              ? inspector.prestige.relicReward
+              : 0
+        }
+        onConfirm={() => {
+          if (!pendingPrestigeMode) return
+          prestige(pendingPrestigeMode)
+          setPendingPrestigeMode(null)
+        }}
+        onCancel={() => setPendingPrestigeMode(null)}
+      />
     </aside>
   )
 }
