@@ -190,6 +190,7 @@ test.describe('responsive layout and terrain navigation', () => {
     const controlSelectors = [
       '.inventory-toggle-btn',
       '.camera-controls',
+      'button:has-text("X-Ray")',
       '.terrain-nav-hint',
       '.control-bar',
       '#work-preference',

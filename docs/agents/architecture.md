@@ -36,8 +36,9 @@ connects the two.
 - `src/components/WorldCanvas.tsx` — R3F canvas, camera, on-demand rendering,
   hover inspection tooltip, pinned dwarf card, dashed task-path overlay,
   click-to-follow dwarf tracking, toggleable map overlay lenses (`Routes`,
-  `Logistics`, `Biomes`), and projected non-blocking biome labels; `*Layer.tsx`
-  draw terrain, mining overlays, buildings, map overlays, and dwarves. The
+  `Logistics`, `Biomes`) and `X-Ray` lighting bypass, and projected
+  non-blocking biome labels; `*Layer.tsx` draw terrain, underground lighting,
+  mining overlays, buildings, map overlays, and dwarves. The
   canvas is `flat` (no tone mapping), so palette hex values are the literal
   on-screen colours. `palette.test.ts` enforces minimum perceptual distance
   between every block and building colour
@@ -89,6 +90,15 @@ connects the two.
   (depth factor, sky/biome atmosphere, distant ridge silhouette, tunnel air,
   edge lighting, deterministic cell hash) plus the `DEPTH_DARKEN` budget
   `palette.test.ts` checks the shaded extremes against
+- `src/components/lightingMap.ts` — pure allocation-free 2D cell lightmap
+  solver (`width × height` RGBA) combining surface daylight and shaft bleed,
+  warm radial dwarf torchlight (scaled by `prospecting`), completed
+  `stockpile`/`outpost`/`depot` lantern glow, subtle cool-teal `crystal` and
+  warm-gold `relic` emissive shimmer, and a readable minimum ambient floor
+- `src/components/LightingLayer.tsx` — `LinearFilter` `DataTexture` lightmap
+  overlay at `z = 0.35` (above terrain, beneath cracks/buildings/dwarves) that
+  recomputes only when simulation lighting inputs change, suspends during
+  `X-Ray` mode, invalidates demand rendering, and disposes textures on unmount
 - `src/components/BuildingLayer.tsx` — finished buildings draw procedural
   pixel-art sprites (`buildingSprite.ts` holds the pure 12-texel-per-cell
   art, neighbor connection lookup and quantized storage fill maths); planned
