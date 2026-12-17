@@ -33,11 +33,16 @@ connects the two.
 
 ## Rendering
 
-- `src/components/WorldCanvas.tsx` — R3F canvas, camera and on-demand rendering;
-  `*Layer.tsx` draw terrain, mining overlays, buildings and dwarves. The canvas
-  is `flat` (no tone mapping), so palette hex values are the literal on-screen
-  colours. `palette.test.ts` enforces minimum perceptual distance between every
-  block and building colour
+- `src/components/WorldCanvas.tsx` — R3F canvas, camera, on-demand rendering,
+  hover inspection tooltip, pinned dwarf card, dashed task-path overlay, and
+  click-to-follow dwarf tracking; `*Layer.tsx` draw terrain, mining overlays,
+  buildings and dwarves. The canvas is `flat` (no tone mapping), so palette hex
+  values are the literal on-screen colours. `palette.test.ts` enforces minimum
+  perceptual distance between every block and building colour
+- `src/components/worldInspection.ts` — pure screen-to-world coordinate
+  projection (DPR-invariant CSS viewport math), click-vs-drag detection,
+  priority hit resolution (dwarf > building > terrain cell), inspection summary
+  formatting, tooltip edge placement, and dashed path-preview geometry math
 - `src/components/dwarfInterpolation.ts` — pure interpolation math for dwarf
   movement between 10 Hz ticks: progress clamping, per-tick walk budget and snap
   threshold (derived from speed and the move-speed/satchel upgrades), vertical
@@ -96,8 +101,10 @@ connects the two.
   manages the bounded LRU `DataTexture` cache
 - `src/components/Hud.tsx`, `Inspector.tsx`, `ControlBar.tsx`,
   `SettingsModal.tsx` — DOM UI (compact single-row header, pinned Stone +
-  Minerals with collapsible zero-count spoils, HUD mute toggle, and Settings
-  audio controls)
+  Minerals with collapsible zero-count spoils, HUD mute toggle, Settings
+  audio controls, and the 3-tab Colony / Logistics / Upgrades Inspector);
+  `throughputTracker.ts` holds the pure rolling 60-second throughput ring
+  buffer for the Inspector sparkline
 
 ## Audio
 

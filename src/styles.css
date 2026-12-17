@@ -142,8 +142,174 @@ h1 {
   cursor: grab;
 }
 
+.world-canvas.is-hovering-dwarf {
+  cursor: pointer;
+}
+
 .world-canvas:active {
   cursor: grabbing;
+}
+
+.world-hover-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: 230px;
+  padding: 7px 9px;
+  border: 1px solid #59634b;
+  background: rgb(22 25 22 / 94%);
+  color: #f1e7c8;
+  font-size: 10px;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translate(14px, 14px);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 55%);
+}
+
+.world-hover-tooltip.is-flip-x {
+  transform: translate(calc(-100% - 14px), 14px);
+}
+
+.world-hover-tooltip.is-flip-y {
+  transform: translate(14px, calc(-100% - 14px));
+}
+
+.world-hover-tooltip.is-flip-x.is-flip-y {
+  transform: translate(calc(-100% - 14px), calc(-100% - 14px));
+}
+
+.tooltip-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.tooltip-header strong {
+  color: #f1e7c8;
+  font-size: 11px;
+}
+
+.tooltip-coords {
+  margin-left: auto;
+  color: #9ca889;
+  font-size: 9px;
+}
+
+.tooltip-swatch {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border: 1px solid rgb(241 231 200 / 35%);
+}
+
+.tooltip-line {
+  margin: 0;
+  color: #c7d0b8;
+}
+
+.tooltip-accent {
+  color: #ffd178;
+}
+
+.dwarf-card {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  width: 248px;
+  max-width: calc(100% - 16px);
+  padding: 9px 10px;
+  border: 1px solid #7ee8fa;
+  background: rgb(22 25 22 / 94%);
+  color: #f1e7c8;
+  font-size: 10px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 65%);
+}
+
+.dwarf-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #384136;
+}
+
+.dwarf-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dwarf-card-title strong {
+  font-size: 11px;
+  color: #f1e7c8;
+}
+
+.dwarf-card-coords {
+  color: #9ca889;
+  font-size: 9px;
+}
+
+.dwarf-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dwarf-card-btn,
+.dwarf-card-close {
+  padding: 3px 7px;
+  border: 1px solid #59634b;
+  background: #252c24;
+  color: #f1e7c8;
+  font-size: 10px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.dwarf-card-btn:hover,
+.dwarf-card-btn:focus-visible,
+.dwarf-card-close:hover,
+.dwarf-card-close:focus-visible {
+  border-color: #ffd178;
+  color: #ffd178;
+}
+
+.dwarf-card-btn.is-active {
+  border-color: #7ee8fa;
+  background: #1b3136;
+  color: #7ee8fa;
+}
+
+.dwarf-card-details {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0 0;
+}
+
+.dwarf-card-details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dwarf-card-details dt {
+  color: #9ca889;
+}
+
+.dwarf-card-details dd {
+  margin: 0;
+  color: #f1e7c8;
+  text-align: right;
+}
+
+.dwarf-card-carrying {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .hud,
@@ -416,17 +582,19 @@ h1 {
 
 .inspector-tab {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 10px 8px;
+  gap: 5px;
+  padding: 10px 4px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
   color: #9ca889;
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 120ms ease;
 }
@@ -446,11 +614,181 @@ h1 {
 .tab-indicator {
   color: #dfbd62;
   font-size: 8px;
+  line-height: 1;
+}
+
+.tab-indicator.is-alert {
+  color: #d9947e;
 }
 
 .inspector-section {
   padding: 16px;
   border-bottom: 1px solid #384136;
+}
+
+.throughput-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.throughput-window {
+  color: #9ca889;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.throughput-sparkline {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 10px;
+  border: 1px solid #2d352c;
+  background: #171b17;
+}
+
+.sparkline-guide {
+  stroke: #2c342b;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.sparkline-baseline {
+  stroke: #384136;
+  stroke-width: 1;
+}
+
+.sparkline-area {
+  fill: rgb(223 189 98 / 14%);
+}
+
+.sparkline-line {
+  fill: none;
+  stroke: #dfbd62;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sparkline-dot {
+  fill: #ffd178;
+}
+
+.throughput-stats {
+  margin-top: 10px;
+}
+
+.throughput-positive {
+  color: #9fd18b;
+}
+
+.throughput-negative {
+  color: #d9947e;
+}
+
+.storage-meter {
+  margin-top: 12px;
+}
+
+.storage-meter-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #9ca889;
+}
+
+.storage-meter-header strong {
+  color: #f1e7c8;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.storage-bar-track {
+  display: flex;
+  height: 8px;
+  margin-top: 6px;
+  overflow: hidden;
+  background: #30382f;
+  border: 1px solid #384136;
+}
+
+.storage-bar-fill {
+  display: block;
+  height: 100%;
+  background: #b89d64;
+  transition: width 250ms ease;
+}
+
+.storage-bar-fill.is-tight {
+  background: #d9947e;
+}
+
+.storage-bar-reserved {
+  display: block;
+  height: 100%;
+  background: #7f9c6d;
+  transition: width 250ms ease;
+}
+
+.storage-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+  color: #9ca889;
+  font-size: 10px;
+}
+
+.expansion-status-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.expansion-status-list li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 8px;
+  border: 1px solid #2d352c;
+  background: #171b17;
+}
+
+.expansion-kind {
+  color: #b89d64;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.expansion-copy {
+  color: #f1e7c8;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.diagnostics-details {
+  margin-top: 10px;
+}
+
+.diagnostics-details summary {
+  color: #9ca889;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.diagnostics-details summary:hover {
+  color: #dfbd62;
+}
+
+.diagnostics-raw-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
 }
 
 .shipment-mode {
@@ -1106,6 +1444,14 @@ dialog.settings-modal::backdrop {
   .terrain-nav-hint {
     font-size: 9px;
     padding: 3px 6px;
+  }
+
+  .dwarf-card {
+    right: 8px;
+    left: 8px;
+    bottom: 34px;
+    width: auto;
+    padding: 7px 9px;
   }
 
   .inspector {
