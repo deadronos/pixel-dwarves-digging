@@ -75,7 +75,7 @@ describe('live UI panel components', () => {
     expect(container?.textContent).toContain('tick 1')
   })
 
-  it('groups minerals separately so they are never hidden (#74)', () => {
+  it('groups minerals separately and hides zero-count spoils until expanded (#74, #144)', () => {
     act(() => {
       root?.render(<Hud />)
     })
@@ -86,17 +86,102 @@ describe('live UI panel components', () => {
     const materials = container?.querySelector(
       '[aria-label="Materials"]',
     ) as HTMLElement
+    const toggleBtn = container?.querySelector(
+      '.inventory-toggle-btn',
+    ) as HTMLButtonElement
     expect(minerals).not.toBeNull()
     expect(materials).not.toBeNull()
+    expect(toggleBtn).not.toBeNull()
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(toggleBtn.textContent).toBe('+11 empty')
 
     const labels = (group: HTMLElement) =>
       Array.from(group.querySelectorAll('.inventory-item')).map(
         (item) => item.querySelector('.inventory-name')?.textContent,
       )
     expect(labels(minerals)).toEqual(['Coal', 'Iron', 'Crystal', 'Relic'])
+    expect(labels(materials)).toEqual(['Stone'])
+    expect(labels(materials)).not.toContain('Coal')
+
+    act(() => {
+      toggleBtn.click()
+    })
+
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true')
+    expect(toggleBtn.textContent).toBe('Hide empty')
     expect(labels(materials)).toHaveLength(12)
     expect(labels(materials)).toContain('Mushroom cap')
     expect(labels(materials)).not.toContain('Coal')
+
+    act(() => {
+      toggleBtn.click()
+    })
+
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(labels(materials)).toEqual(['Stone'])
+  })
+
+  it('always pins Stone and reveals non-zero spoils automatically (#144)', () => {
+    const base = useGameStore.getState().simulation
+
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          inventory: {
+            ...base.inventory,
+            stone: 0,
+            dirt: 5,
+          },
+        },
+      })
+      root?.render(<Hud />)
+    })
+
+    const materials = container?.querySelector(
+      '[aria-label="Materials"]',
+    ) as HTMLElement
+    const items = Array.from(materials.querySelectorAll('.inventory-item'))
+    const names = items.map(
+      (item) => item.querySelector('.inventory-name')?.textContent,
+    )
+    expect(names).toEqual(['Stone', 'Dirt'])
+    expect(items[0]?.classList.contains('is-empty')).toBe(true)
+    expect(items[1]?.classList.contains('is-empty')).toBe(false)
+
+    const toggleBtn = container?.querySelector(
+      '.inventory-toggle-btn',
+    ) as HTMLButtonElement
+    expect(toggleBtn.textContent).toBe('+10 empty')
+
+    // When every common spoil is stocked, no toggle button is needed.
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          inventory: {
+            ...base.inventory,
+            grass: 1,
+            dirt: 1,
+            sand: 1,
+            sandstone: 1,
+            'red-stone': 1,
+            snow: 1,
+            'packed-soil': 1,
+            ice: 1,
+            mushroom: 1,
+            loam: 1,
+            clay: 1,
+            stone: 1,
+          },
+        },
+      })
+    })
+
+    expect(container?.querySelector('.inventory-toggle-btn')).toBeNull()
+    expect(
+      container?.querySelectorAll('[aria-label="Materials"] .inventory-item'),
+    ).toHaveLength(12)
   })
 
   it('shows what each waiting dwarf needs and can locate it on the map', () => {

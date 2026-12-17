@@ -28,12 +28,36 @@ test.describe('responsive layout and terrain navigation', () => {
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth)
     expect(metrics.scrollHeight).toBeLessThanOrEqual(1000)
     expect(metrics.controlBarBottom).toBeLessThanOrEqual(1000)
+    expect(metrics.stageHeight).toBeGreaterThanOrEqual(780)
     expect(metrics.inspectorScrollHeight).toBeGreaterThan(
       metrics.inspectorClientHeight,
     )
     expect(metrics.inspectorClientHeight).toBeLessThanOrEqual(
       metrics.stageHeight + 2,
     )
+
+    // Compact inventory pins Stone + 4 Minerals and expands all 12 without overflow.
+    const materials = page.getByRole('list', { name: 'Materials' })
+    const minerals = page.getByRole('list', { name: 'Minerals' })
+    await expect(materials).toContainText('Stone')
+    await expect(minerals).toContainText('Coal')
+    await expect(minerals).toContainText('Relic')
+    const toggleBtn = page.locator('.inventory-toggle-btn')
+    await expect(toggleBtn).toBeVisible()
+    await toggleBtn.click()
+    await expect(materials).toContainText('Mushroom cap')
+    const expandedMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      controlBarBottom:
+        document.querySelector('.control-bar')?.getBoundingClientRect()
+          .bottom ?? 0,
+    }))
+    expect(expandedMetrics.scrollWidth).toBeLessThanOrEqual(
+      expandedMetrics.clientWidth,
+    )
+    expect(expandedMetrics.controlBarBottom).toBeLessThanOrEqual(1000)
+    await toggleBtn.click()
 
     // Terrain navigation toolbar and hint are visible and interactive.
     await expect(
@@ -48,6 +72,32 @@ test.describe('responsive layout and terrain navigation', () => {
     await page.getByRole('button', { name: 'Recenter' }).click()
   })
 
+  test('desktop (1280x800) expands stage to >=78% viewport height with control bar above the fold', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/')
+    await expect(page.locator('.world-canvas canvas')).toBeVisible()
+
+    const metrics = await page.evaluate(() => {
+      const doc = document.documentElement
+      const stage = document.querySelector('.world-stage')
+      const controlBar = document.querySelector('.control-bar')
+      return {
+        scrollWidth: doc.scrollWidth,
+        clientWidth: doc.clientWidth,
+        scrollHeight: doc.scrollHeight,
+        stageHeight: stage?.getBoundingClientRect().height ?? 0,
+        controlBarBottom: controlBar?.getBoundingClientRect().bottom ?? 0,
+      }
+    })
+
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth)
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(800)
+    expect(metrics.controlBarBottom).toBeLessThanOrEqual(800)
+    expect(metrics.stageHeight / 800).toBeGreaterThanOrEqual(0.78)
+  })
+
   test('mobile (390x844) keeps controls adjacent to terrain and all materials discoverable', async ({
     page,
   }) => {
@@ -60,7 +110,6 @@ test.describe('responsive layout and terrain navigation', () => {
       const stage = document.querySelector('.world-stage')
       const controlBar = document.querySelector('.control-bar')
       const inspector = document.querySelector('.inspector')
-      const materials = document.querySelector('.inventory-materials')
       const title = document.querySelector('h1')
       const runStatus = document.querySelector('.run-status')
       return {
@@ -70,8 +119,6 @@ test.describe('responsive layout and terrain navigation', () => {
         stageBottom: stage?.getBoundingClientRect().bottom ?? 0,
         controlBarTop: controlBar?.getBoundingClientRect().top ?? 0,
         inspectorTop: inspector?.getBoundingClientRect().top ?? 0,
-        materialsScrollWidth: materials?.scrollWidth ?? 0,
-        materialsClientWidth: materials?.clientWidth ?? 0,
         titleBottom: title?.getBoundingClientRect().bottom ?? 0,
         runStatusTop: runStatus?.getBoundingClientRect().top ?? 0,
       }
@@ -83,16 +130,35 @@ test.describe('responsive layout and terrain navigation', () => {
     )
     expect(metrics.controlBarTop).toBeLessThan(metrics.inspectorTop)
     expect(metrics.controlBarTop).toBeLessThan(844)
-    expect(metrics.materialsScrollWidth).toBeGreaterThan(
-      metrics.materialsClientWidth,
-    )
     expect(metrics.runStatusTop).toBeGreaterThanOrEqual(metrics.titleBottom)
 
-    // Minerals (including Crystal and Relic) remain visible without scrolling.
+    // Stone and Minerals (including Crystal and Relic) remain visible without scrolling.
+    const materialsList = page.getByRole('list', { name: 'Materials' })
     const minerals = page.getByRole('list', { name: 'Minerals' })
+    await expect(materialsList).toContainText('Stone')
     await expect(minerals).toContainText('Crystal')
     await expect(minerals).toContainText('Relic')
+
+    // Expanding all materials reveals the horizontal scroll strip without page overflow.
+    await page.locator('.inventory-toggle-btn').click()
+    await expect(materialsList).toContainText('Mushroom cap')
     await expect(page.locator('.inventory-scroll-hint')).toBeVisible()
+    const expandedMetrics = await page.evaluate(() => {
+      const doc = document.documentElement
+      const materials = document.querySelector('.inventory-materials')
+      return {
+        scrollWidth: doc.scrollWidth,
+        clientWidth: doc.clientWidth,
+        materialsScrollWidth: materials?.scrollWidth ?? 0,
+        materialsClientWidth: materials?.clientWidth ?? 0,
+      }
+    })
+    expect(expandedMetrics.scrollWidth).toBeLessThanOrEqual(
+      expandedMetrics.clientWidth,
+    )
+    expect(expandedMetrics.materialsScrollWidth).toBeGreaterThan(
+      expandedMetrics.materialsClientWidth,
+    )
 
     // Terrain navigation affordance is visible.
     await expect(
@@ -118,6 +184,7 @@ test.describe('responsive layout and terrain navigation', () => {
     expect(docMetrics.clientWidth).toBe(320)
 
     const controlSelectors = [
+      '.inventory-toggle-btn',
       '.camera-controls',
       '.terrain-nav-hint',
       '.control-bar',
@@ -135,5 +202,14 @@ test.describe('responsive layout and terrain navigation', () => {
         320,
       )
     }
+
+    await page.locator('.inventory-toggle-btn').click()
+    const expandedDocMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }))
+    expect(expandedDocMetrics.scrollWidth).toBeLessThanOrEqual(
+      expandedDocMetrics.clientWidth,
+    )
   })
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
   BLOCK_COLORS,
   BLOCK_LABELS,
@@ -12,7 +12,13 @@ import SettingsModal from './SettingsModal'
 import { sharedSoundEngine } from './soundEngine'
 import { useSoundStore } from './soundPreferences'
 
-const MATERIALS = MINEABLE_BLOCKS.filter((block) => !MINERAL_BLOCKS.has(block))
+// Pin Stone first so primary construction supply never shifts as spoils appear.
+const MATERIALS: readonly MineableBlockType[] = [
+  'stone',
+  ...MINEABLE_BLOCKS.filter(
+    (block) => !MINERAL_BLOCKS.has(block) && block !== 'stone',
+  ),
+]
 const MINERALS = MINEABLE_BLOCKS.filter((block) => MINERAL_BLOCKS.has(block))
 const RECOVERY_WAIT_LABEL: Record<RecoveryWait, string> = {
   stranded: 'Waiting for a safe way out',
@@ -21,18 +27,20 @@ const RECOVERY_WAIT_LABEL: Record<RecoveryWait, string> = {
 }
 
 function InventoryGroup({
+  id,
   label,
   blocks,
   inventory,
   className,
 }: {
+  id?: string
   label: string
   blocks: readonly MineableBlockType[]
   inventory: Inventory
   className: string
 }) {
   return (
-    <ul className={`inventory-list ${className}`} aria-label={label}>
+    <ul id={id} className={`inventory-list ${className}`} aria-label={label}>
       {blocks.map((block) => (
         <li
           className={
@@ -108,6 +116,16 @@ export default function Hud({
   const soundEnabled = useSoundStore((state) => state.soundEnabled)
   const setSoundEnabled = useSoundStore((state) => state.setSoundEnabled)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [showAllMaterials, setShowAllMaterials] = useState(false)
+  const materialsListId = useId()
+
+  const emptySpoilCount = MATERIALS.filter(
+    (block) => block !== 'stone' && hud.inventory[block] === 0,
+  ).length
+  const visibleMaterials = showAllMaterials
+    ? MATERIALS
+    : MATERIALS.filter((block) => block === 'stone' || hud.inventory[block] > 0)
+  const hasScrollableMaterials = showAllMaterials || visibleMaterials.length > 3
 
   const handleToggleSound = () => {
     const nextEnabled = !soundEnabled
@@ -121,10 +139,10 @@ export default function Hud({
     <header className="hud">
       <div className="topbar hud-brand">
         <div className="hud-title-block">
+          <h1>PIXEL DWARVES</h1>
           <p className="eyebrow">
             AUTONOMOUS EXCAVATION / RUN {String(hud.runNumber).padStart(2, '0')}
           </p>
-          <h1>PIXEL DWARVES</h1>
           <p className="run-caption">
             seed <span>{hud.seed}</span> · tick {hud.tick} ·{' '}
             {paused ? 'paused' : `${speed}× live`}
@@ -194,16 +212,44 @@ export default function Hud({
           </strong>
         </div>
         <div className="inventory-materials-wrap">
-          <div className="inventory-scroll-hint" aria-hidden="true">
-            <span>MATERIALS ({MATERIALS.length})</span>
-            <span>swipe →</span>
-          </div>
+          {hasScrollableMaterials && (
+            <div className="inventory-scroll-hint" aria-hidden="true">
+              <span>MATERIALS ({visibleMaterials.length})</span>
+              <span>swipe →</span>
+            </div>
+          )}
           <InventoryGroup
+            id={materialsListId}
             label="Materials"
-            blocks={MATERIALS}
+            blocks={visibleMaterials}
             inventory={hud.inventory}
-            className="inventory-materials"
+            className={
+              hasScrollableMaterials
+                ? 'inventory-materials is-scrollable'
+                : 'inventory-materials'
+            }
           />
+          {emptySpoilCount > 0 && (
+            <button
+              type="button"
+              className="inventory-toggle-btn"
+              aria-expanded={showAllMaterials}
+              aria-controls={materialsListId}
+              aria-label={
+                showAllMaterials
+                  ? `Hide ${emptySpoilCount} empty materials`
+                  : `Show ${emptySpoilCount} empty materials`
+              }
+              title={
+                showAllMaterials
+                  ? 'Hide zero-count spoils'
+                  : `Show all ${MATERIALS.length} materials`
+              }
+              onClick={() => setShowAllMaterials((prev) => !prev)}
+            >
+              {showAllMaterials ? 'Hide empty' : `+${emptySpoilCount} empty`}
+            </button>
+          )}
         </div>
         <InventoryGroup
           label="Minerals"

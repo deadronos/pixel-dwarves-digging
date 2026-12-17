@@ -100,7 +100,8 @@ connects the two.
   renders the outlined pixel-font popup RGBA bitmaps, and `fxPopupTexture.ts`
   manages the bounded LRU `DataTexture` cache
 - `src/components/Hud.tsx`, `Inspector.tsx`, `ControlBar.tsx`,
-  `SettingsModal.tsx` — DOM UI (including the HUD mute toggle, Settings
+  `SettingsModal.tsx` — DOM UI (compact single-row header, pinned Stone +
+  Minerals with collapsible zero-count spoils, HUD mute toggle, Settings
   audio controls, and the 3-tab Colony / Logistics / Upgrades Inspector);
   `throughputTracker.ts` holds the pure rolling 60-second throughput ring
   buffer for the Inspector sparkline
