@@ -11,8 +11,10 @@ routes and biome order all matter.
 
 ## World
 
-Runs are generated deterministically from a seed and run number. Five biomes
-run left to right across the map, each with its own soil layers:
+Runs are generated deterministically from a seed, run number, and prospecting
+level. Five biomes run left to right across the map with organic, wobbled
+strata boundaries between bands (while each column's surface biome is recorded
+in `world.biomes`), each with its own soil layers:
 
 | Biome    | Surface → subsoil → deep        |
 | -------- | ------------------------------- |
@@ -22,9 +24,10 @@ run left to right across the map, each with its own soil layers:
 | Frozen   | snow, packed soil, ice, stone   |
 | Mushroom | mushroom cap, loam, clay, stone |
 
-Below the subsoil, coal, iron, crystal and relic veins appear in every biome
-at the same odds. Relics only appear in the deeper part of the map, and
-prospecting upgrades raise the mineral odds.
+Below the subsoil (`depth >= 10`), coal, iron, and crystal form connected 3–8
+cell ore veins at the same odds in every biome. Relics form small 1–3 cell
+pockets restricted to deeper strata (`depth >= 20`, `y <= 36`), and
+prospecting upgrades generate additional mineral and relic veins.
 
 A permanent one-cell bedrock floor can't be mined and doesn't count toward a
 full clear. Every run starts with six dwarves, a surface start pocket, a
