@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react'
+import { type DiscoveredRelic, getDiscoveredRelics } from '../game/relics'
 import { SIMULATION_TICK_MS } from '../game/state'
 import type { PrestigeMode } from '../game/types'
 import { formatThroughputRate } from './throughputTracker'
+
+const MAX_VISIBLE_RELICS = 6
 
 export function formatElapsedTime(
   tick: number,
@@ -30,6 +33,7 @@ export type PrestigeSummaryModalProps = {
   progressPercent: number
   peakBlocksPerMin: number
   discoveredRelics: number
+  relics?: readonly DiscoveredRelic[]
   currentCurrency: number
   reward: number
   onConfirm: () => void
@@ -46,6 +50,7 @@ export default function PrestigeSummaryModal({
   progressPercent,
   peakBlocksPerMin,
   discoveredRelics,
+  relics,
   currentCurrency,
   reward,
   onConfirm,
@@ -97,6 +102,17 @@ export default function PrestigeSummaryModal({
       ? 'Start the next run with permanent upgrades intact and claim the full excavation reward.'
       : 'Bank an early prestige reward from discovered relics and start a fresh run.'
   const newTotalCurrency = currentCurrency + reward
+  const resolvedRelics =
+    relics ??
+    (discoveredRelics > 0
+      ? getDiscoveredRelics(
+          seed,
+          runNumber,
+          Math.min(discoveredRelics, MAX_VISIBLE_RELICS),
+        )
+      : [])
+  const visibleRelics = resolvedRelics.slice(0, MAX_VISIBLE_RELICS)
+  const extraRelicCount = Math.max(0, discoveredRelics - visibleRelics.length)
 
   return (
     <dialog
@@ -171,6 +187,28 @@ export default function PrestigeSummaryModal({
               <dd>{discoveredRelics.toLocaleString()}</dd>
             </div>
           </dl>
+          {visibleRelics.length > 0 && (
+            <div className="prestige-relics-block">
+              <span className="section-kicker">RELICS UNEARTHED</span>
+              <ul
+                className="prestige-relic-list"
+                aria-label="Discovered relics"
+              >
+                {visibleRelics.map((relic) => (
+                  <li key={relic.index}>
+                    <strong>{relic.name}</strong>
+                    <span>{relic.inscription}</span>
+                  </li>
+                ))}
+              </ul>
+              {extraRelicCount > 0 && (
+                <p className="muted-copy">
+                  +{extraRelicCount.toLocaleString()} additional{' '}
+                  {extraRelicCount === 1 ? 'relic' : 'relics'} unearthed
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="modal-section prestige-reward-section">

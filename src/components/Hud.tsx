@@ -6,7 +6,7 @@ import {
   MINERAL_BLOCKS,
 } from '../game/content'
 import { type RecoveryWait, selectHudViewModel } from '../game/selectors'
-import { useGameStore } from '../game/state'
+import { SIMULATION_TICK_MS, useGameStore } from '../game/state'
 import type { Inventory, MineableBlockType, Position } from '../game/types'
 import SettingsModal from './SettingsModal'
 import { sharedSoundEngine } from './soundEngine'
@@ -112,6 +112,10 @@ export default function Hud({
   const paused = useGameStore((state) => state.paused)
   const speed = useGameStore((state) => state.speed)
   const saveStatus = useGameStore((state) => state.saveStatus)
+  const offlineSummary = useGameStore((state) => state.offlineSummary)
+  const dismissOfflineSummary = useGameStore(
+    (state) => state.dismissOfflineSummary,
+  )
   const hud = useGameStore(selectHudViewModel)
   const soundEnabled = useSoundStore((state) => state.soundEnabled)
   const setSoundEnabled = useSoundStore((state) => state.setSoundEnabled)
@@ -180,6 +184,35 @@ export default function Hud({
           </div>
         </div>
       </div>
+
+      {offlineSummary && (
+        <div
+          className="offline-summary-banner"
+          role="status"
+          aria-label="Offline catch-up summary"
+        >
+          <span>
+            <strong>While you were away:</strong> simulated{' '}
+            {Math.round(
+              (offlineSummary.ticksSimulated * SIMULATION_TICK_MS) / 1000,
+            )}
+            s · +{offlineSummary.blocksCleared.toLocaleString()} blocks cleared
+            {offlineSummary.relicsFound > 0
+              ? ` · +${offlineSummary.relicsFound.toLocaleString()} ${
+                  offlineSummary.relicsFound === 1 ? 'relic' : 'relics'
+                }`
+              : ''}
+          </span>
+          <button
+            type="button"
+            className="offline-summary-dismiss"
+            onClick={dismissOfflineSummary}
+            aria-label="Dismiss offline summary"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {hud.recoveryWaits.length > 0 && (
         <ul className="recovery-list" aria-label="Dwarves awaiting recovery">

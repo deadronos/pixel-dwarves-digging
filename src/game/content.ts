@@ -15,6 +15,9 @@ export const BUILDING_DEFINITIONS = {
   ladder: { width: 1, height: 1, stone: 1 },
 } as const
 
+/** Fixed simulation tick duration in milliseconds (10 Hz at 1× speed). */
+export const SIMULATION_TICK_MS = 100
+
 /**
  * Dwarves a fresh colony starts with. Pacing is dominated by travel, so hands
  * on the frontier matter more than a single dwarf working faster.

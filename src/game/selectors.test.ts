@@ -329,7 +329,20 @@ describe('prestige selectors', () => {
       canFullClear: false,
       canRelicReset: false,
       fullClearReward: 25,
-      relicReward: 15,
+      relicReward: 10,
+    })
+
+    const progressedSummary = getPrestigeSummary({
+      ...simulation,
+      discoveredRelics: 2,
+      totalCleared: 800,
+    })
+    expect(progressedSummary).toEqual({
+      currency: 42,
+      canFullClear: false,
+      canRelicReset: true,
+      fullClearReward: 33,
+      relicReward: 22,
     })
   })
 })
@@ -388,7 +401,9 @@ describe('view model selectors', () => {
       dynamicCameraEnabled: true,
       saveStatus: 'SAVED' as const,
       saveError: null,
+      offlineSummary: null,
       setPaused: () => {},
+      dismissOfflineSummary: () => {},
       setSpeed: () => {},
       setDynamicCameraEnabled: () => {},
       setPolicy: () => {},
@@ -415,6 +430,7 @@ describe('view model selectors', () => {
     expect(selectInspectorViewModel(mockStore).dwarfCounts.total).toBe(
       STARTER_DWARVES,
     )
+    expect(selectInspectorViewModel(mockStore).relics).toEqual([])
   })
 
   it('provides stable snapshot references when simulation identity does not change', () => {

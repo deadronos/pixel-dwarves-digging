@@ -221,6 +221,7 @@ export type PrestigeMode = 'full-clear' | 'relic'
 /** On-disk shape: identical to the live state except cells are base64. */
 export type SerializedSave = {
   schemaVersion: number
+  savedAt?: number
   state: Omit<SimulationState, 'world' | 'events'> & {
     world: Omit<World, 'cells'> & { cells: string }
   }

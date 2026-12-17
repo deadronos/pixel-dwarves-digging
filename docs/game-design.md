@@ -148,28 +148,39 @@ still plan new safe approaches for waiting miners while the main crew digs.
 
 ## Prestige
 
-A full clear is the normal prestige condition. Finding a relic unlocks an
-earlier relic reset with a smaller reward. Prestige wipes the map, dwarves,
-inventory and run clock but keeps currency and permanent upgrades:
+A full clear is the normal prestige condition (`25 + floor(totalCleared / 100)`
+prestige currency). Finding a relic unlocks an earlier relic reset that scales
+with relics found and blocks cleared (`10 + discoveredRelics * 5 +
+floor(totalCleared / 400)`), capped strictly below the full-clear reward so
+completing a map always pays more. Discovered relics are deterministically
+named from `(seed, runNumber, index)` with an inscription shown in the Colony
+tab and Prestige Run Summary. Prestige wipes the map, dwarves, inventory and run
+clock but keeps currency and permanent upgrades.
 
-- **Stronger tools:** shorter dig cycles.
-- **Lightweight gear:** faster travel.
-- **Bigger satchels:** carry more blocks per haul trip.
-- **Extra bunk:** one more starting dwarf.
-- **Better prospecting:** better mineral and relic odds.
+Permanent upgrades scale smoothly in cost (`round(baseCost * (1 + level * 0.5))`)
+and have bounded maximum levels so colony size and speeds stay within simulation
+budgets:
+
+- **Stronger tools:** shorter dig cycles (base 20 ◈, max level 8).
+- **Lightweight gear:** faster travel (base 25 ◈, max level 6).
+- **Bigger satchels:** carry more blocks per haul trip (base 30 ◈, max level 6).
+- **Extra bunk:** one more starting dwarf (base 40 ◈, max level 6 — up to 12 total dwarves).
+- **Better prospecting:** better mineral and relic odds (base 35 ◈, max level 10).
 
 ## Saves
 
-Saves are versioned JSON (schema 7) with autosave to local storage, manual
-save, and export/import of `pixel-dwarves-save.json`. Older schemas migrate
-forward, and an invalid file shows an error instead of replacing the run.
-Terrain is stored as one byte per cell, base64-encoded in the save, so
-saves stay small. Simulation state is otherwise plain JSON-compatible data,
-so offline catch-up can be added later.
+Saves are versioned JSON (schema 8) with autosave to local storage, manual
+save, and export/import of `pixel-dwarves-save.json`. Older schemas (1–7)
+migrate forward, and an invalid file shows an error instead of replacing the run.
+Terrain is stored as one byte per cell, base64-encoded in the save, so saves
+stay small. Local saves record a `savedAt` timestamp on the save envelope;
+reloading a local save after at least 5 seconds away simulates capped offline
+catch-up (up to 600 ticks = 60 seconds at 1×) in bounded deterministic chunks
+and shows a dismissible HUD summary banner. Manual file import and completed runs
+skip offline catch-up.
 
 ## Open questions
 
-- How many offline ticks should a save catch up, and should there be a cap?
 - Should water, cave-ins, heat or creatures add pressure once the core loop is stable?
 - Should later maps be larger than 160 × 80, or have multiple layers?
-- Should relics have names, stories and one-run mutations?
+- Should named relics also grant light one-run mutations?

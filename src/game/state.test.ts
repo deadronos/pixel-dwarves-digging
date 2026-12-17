@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { STARTER_DWARVES } from './content'
 import { EMPTY_EVENTS } from './events'
-import { createGameStore, GAME_STORAGE_KEY } from './state'
+import { OFFLINE_MAX_CATCHUP_TICKS } from './progression'
+import { serializeState } from './serialization'
+import {
+  createGameStore,
+  createInitialSimulation,
+  GAME_STORAGE_KEY,
+} from './state'
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -537,5 +543,75 @@ describe('store transient lastEvents lifecycle', () => {
     store.getState().resetProgress()
     expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
     expect(store.getState().simulation.events).toBeUndefined()
+  })
+})
+
+describe('offline catch-up on local save load', () => {
+  it('simulates capped offline ticks when local save elapsed time exceeds threshold and allows dismissing summary', () => {
+    const base = createInitialSimulation('offline-store-seed')
+    const now = 1_750_000_120_000
+    const twoHoursAgo = now - 2 * 60 * 60 * 1_000
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
+
+    try {
+      window.localStorage.setItem(
+        GAME_STORAGE_KEY,
+        serializeState(base, twoHoursAgo),
+      )
+
+      const store = createGameStore('unused-fallback')
+      const state = store.getState()
+
+      expect(state.simulation.world.seed).toBe('offline-store-seed')
+      expect(state.simulation.tick).toBe(OFFLINE_MAX_CATCHUP_TICKS)
+      expect(state.simulation.totalCleared).toBeGreaterThan(0)
+      expect(state.lastEvents).toBe(EMPTY_EVENTS)
+      expect(state.offlineSummary).toEqual({
+        ticksSimulated: OFFLINE_MAX_CATCHUP_TICKS,
+        blocksCleared: state.simulation.totalCleared,
+        relicsFound: state.simulation.discoveredRelics,
+        elapsedMs: 2 * 60 * 60 * 1_000,
+      })
+
+      state.dismissOfflineSummary()
+      expect(store.getState().offlineSummary).toBeNull()
+    } finally {
+      dateNowSpy.mockRestore()
+    }
+  })
+
+  it('skips offline catch-up on negative clock skew, completed saves, or manual importSave', () => {
+    const base = createInitialSimulation('offline-guard-seed')
+    const now = 1_750_000_120_000
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
+
+    try {
+      // Negative clock skew (saved in the future) -> no catch-up.
+      window.localStorage.setItem(
+        GAME_STORAGE_KEY,
+        serializeState(base, now + 60_000),
+      )
+      const futureStore = createGameStore('unused-future')
+      expect(futureStore.getState().simulation.tick).toBe(0)
+      expect(futureStore.getState().offlineSummary).toBeNull()
+
+      // Completed run -> no catch-up.
+      window.localStorage.setItem(
+        GAME_STORAGE_KEY,
+        serializeState({ ...base, completed: true, tick: 42 }, now - 60_000),
+      )
+      const completedStore = createGameStore('unused-completed')
+      expect(completedStore.getState().simulation.tick).toBe(42)
+      expect(completedStore.getState().offlineSummary).toBeNull()
+
+      // Manual importSave with an old savedAt does NOT fast-forward.
+      const manualPayload = serializeState(base, now - 600_000)
+      const activeStore = createGameStore('unused-manual')
+      expect(activeStore.getState().importSave(manualPayload)).toBe(true)
+      expect(activeStore.getState().simulation.tick).toBe(0)
+      expect(activeStore.getState().offlineSummary).toBeNull()
+    } finally {
+      dateNowSpy.mockRestore()
+    }
   })
 })

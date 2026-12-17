@@ -14,6 +14,7 @@ import { getFreightStatus } from './logistics/freight'
 import { getShipmentStatus } from './logistics/shipments'
 import { getWorkshopStatus } from './logistics/workshop'
 import { canPrestige, prestigeReward } from './progression'
+import { type DiscoveredRelic, getDiscoveredRelics } from './relics'
 import type { GameStore } from './state'
 import type {
   AccessRequest,
@@ -107,6 +108,7 @@ export type InspectorViewModel = {
   dwarfCounts: DwarfCounts
   biomeLabel: string
   discoveredRelics: number
+  relics: DiscoveredRelic[]
   mainStockpile: StockpileSummary
   storageDiagnostics: StorageDiagnostics
   shipments: ReturnType<typeof getShipmentStatus>
@@ -334,6 +336,11 @@ export function getInspectorViewModel(
     dwarfCounts,
     biomeLabel: biome.label,
     discoveredRelics: simulation.discoveredRelics,
+    relics: getDiscoveredRelics(
+      simulation.world.seed,
+      simulation.world.runNumber,
+      simulation.discoveredRelics,
+    ),
     mainStockpile,
     storageDiagnostics,
     shipments: getShipmentStatus(simulation),
