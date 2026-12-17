@@ -11,6 +11,7 @@ import type {
   World,
 } from '../types'
 import { type AdvanceResult, recoveryTask } from './recovery'
+import { distance } from './targeting'
 
 export function idleTask(): TaskState {
   return { kind: 'idle', path: [], progress: 0 }
@@ -22,6 +23,33 @@ export type BuildOrder = {
   path: Position[]
   stand: Position
   material: keyof Inventory
+}
+
+export const BUILD_CONTINUITY_RADIUS = 4
+export const BUILD_CONTINUITY_BONUS = 4
+
+export function constructionOrderRank(
+  reason: ConstructionOrder['reason'],
+): number {
+  return reason === 'access'
+    ? 0
+    : reason === 'capacity' || reason === 'storage-upgrade'
+      ? 1
+      : 2
+}
+
+export function buildEffectiveDistance(
+  dwarf: Pick<DwarfState, 'lastRole' | 'lastWorkPosition'>,
+  buildingPosition: Position,
+  baseDistance: number,
+): number {
+  if (dwarf.lastRole !== 'build' || dwarf.lastWorkPosition === undefined) {
+    return baseDistance
+  }
+  const offset = distance(buildingPosition, dwarf.lastWorkPosition)
+  if (offset > BUILD_CONTINUITY_RADIUS) return baseDistance
+  const bonus = offset <= 2 ? BUILD_CONTINUITY_BONUS : 2
+  return Math.max(0, baseDistance - bonus)
 }
 
 export function chooseBuildOrder(
@@ -99,23 +127,33 @@ export function chooseBuildOrder(
         building.position,
       )[0]
       return route
-        ? [{ orderId: order.id, reason: order.reason, material, ...route }]
+        ? [
+            {
+              orderId: order.id,
+              reason: order.reason,
+              material,
+              effectivePathLength: buildEffectiveDistance(
+                dwarf,
+                building.position,
+                route.path.length,
+              ),
+              ...route,
+            },
+          ]
         : []
     })
-    .sort((first, second) => {
-      const rank = (reason: ConstructionOrder['reason']) =>
-        reason === 'access'
-          ? 0
-          : reason === 'capacity' || reason === 'storage-upgrade'
-            ? 1
-            : 2
-      return (
-        rank(first.reason) - rank(second.reason) ||
-        first.path.length - second.path.length
-      )
-    })
+    .sort(
+      (first, second) =>
+        constructionOrderRank(first.reason) -
+          constructionOrderRank(second.reason) ||
+        first.effectivePathLength - second.effectivePathLength ||
+        first.path.length - second.path.length,
+    )
 
-  return candidates[0] ?? null
+  if (!candidates[0]) return null
+  const { effectivePathLength: _effectivePathLength, ...selected } =
+    candidates[0]
+  return selected
 }
 
 export { clearCell }

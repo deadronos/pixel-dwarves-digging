@@ -2040,3 +2040,283 @@ it('releases a falling builder reservation while retaining the carried stone', (
   expect(next.constructionOrders[0].reserved.stone).toBe(0)
   expect(next.inventory.stone).toBe(0)
 })
+
+it('prefers nearby construction for recent builders while letting idle miners build when needed', () => {
+  const base = makeState(['...........', '...........', '...........'])
+  base.world.cells.fill(blockToId('bedrock'), 0, base.world.width)
+  base.world.cells[2 * base.world.width + 5] = blockToId('dirt')
+  base.inventory.stone = 4
+  base.world.buildings = base.world.buildings.filter(
+    ({ id }) => id !== 'bridge-2' && id !== 'bridge-8',
+  )
+  base.world.buildings.push(
+    {
+      id: 'far-ladder',
+      type: 'ladder',
+      position: { x: 2, y: 1 },
+      width: 1,
+      height: 1,
+      level: 1,
+      construction: 'planned',
+    },
+    {
+      id: 'near-ladder',
+      type: 'ladder',
+      position: { x: 8, y: 1 },
+      width: 1,
+      height: 1,
+      level: 1,
+      construction: 'planned',
+    },
+  )
+  base.constructionOrders = [
+    {
+      id: 'far-ladder-order',
+      buildingId: 'far-ladder',
+      type: 'ladder',
+      required: { stone: 1 },
+      reserved: { stone: 1 },
+      delivered: {},
+      progress: 0,
+      reason: 'policy',
+    },
+    {
+      id: 'near-ladder-order',
+      buildingId: 'near-ladder',
+      type: 'ladder',
+      required: { stone: 1 },
+      reserved: { stone: 1 },
+      delivered: {},
+      progress: 0,
+      reason: 'policy',
+    },
+  ]
+
+  // A recent builder standing midway prefers the scaffold near its last work position over digging or hopping.
+  const builderOnly = stepSimulation({
+    ...base,
+    dwarves: [
+      {
+        ...base.dwarves[0],
+        position: { x: 5, y: 1 },
+        lastRole: 'build',
+        lastWorkPosition: { x: 8, y: 1 },
+      },
+    ],
+  })
+  expect(builderOnly.dwarves[0].task).toMatchObject({
+    kind: 'build',
+    constructionOrderId: 'near-ladder-order',
+  })
+
+  // When a miner and a recent builder are both idle with a single order, the miner mines and the builder builds.
+  const singleOrderState: SimulationState = {
+    ...base,
+    constructionOrders: [base.constructionOrders[1]],
+    dwarves: [
+      {
+        ...base.dwarves[0],
+        id: 'miner-1',
+        position: { x: 5, y: 1 },
+        lastRole: 'dig',
+        lastWorkPosition: { x: 5, y: 2 },
+      },
+      {
+        ...base.dwarves[0],
+        id: 'builder-1',
+        position: { x: 7, y: 1 },
+        lastRole: 'build',
+        lastWorkPosition: { x: 8, y: 1 },
+      },
+    ],
+  }
+  const paired = stepSimulation(singleOrderState)
+  expect(paired.dwarves[0].task.kind).toBe('dig')
+  expect(paired.dwarves[1].task).toMatchObject({
+    kind: 'build',
+    constructionOrderId: 'near-ladder-order',
+  })
+
+  // Without an idle recent builder available, an idle miner still picks up construction.
+  const minerFallback = stepSimulation({
+    ...singleOrderState,
+    dwarves: [singleOrderState.dwarves[0]],
+  })
+  expect(minerFallback.dwarves[0].task).toMatchObject({
+    kind: 'build',
+    constructionOrderId: 'near-ladder-order',
+  })
+})
+
+it('keeps urgent access construction and emergency recovery ahead of continuity', () => {
+  const accessState = makeState(['...........', '...........', '...........'])
+  accessState.world.cells.fill(blockToId('bedrock'), 0, accessState.world.width)
+  accessState.world.cells[2 * accessState.world.width + 2] = blockToId('dirt')
+  accessState.accessRequests = [
+    {
+      id: 'access-2:2',
+      target: { x: 2, y: 2 },
+      failure: 'support',
+      priority: 100,
+      worldRevision: 0,
+      status: 'open',
+    },
+  ]
+  accessState.world.buildings = accessState.world.buildings.filter(
+    ({ id }) => id !== 'bridge-2' && id !== 'bridge-8',
+  )
+  accessState.world.buildings.push(
+    {
+      id: 'policy-ladder',
+      type: 'ladder',
+      position: { x: 8, y: 1 },
+      width: 1,
+      height: 1,
+      level: 1,
+      construction: 'planned',
+    },
+    {
+      id: 'access-ladder',
+      type: 'ladder',
+      position: { x: 2, y: 1 },
+      width: 1,
+      height: 1,
+      level: 1,
+      construction: 'planned',
+    },
+  )
+  accessState.constructionOrders = [
+    {
+      id: 'policy-ladder-order',
+      buildingId: 'policy-ladder',
+      type: 'ladder',
+      required: { stone: 1 },
+      reserved: { stone: 1 },
+      delivered: {},
+      progress: 0,
+      reason: 'policy',
+    },
+    {
+      id: 'access-ladder-order',
+      buildingId: 'access-ladder',
+      type: 'ladder',
+      required: { stone: 1 },
+      reserved: { stone: 1 },
+      delivered: {},
+      progress: 0,
+      reason: 'access',
+      accessRequestId: 'access-2:2',
+    },
+  ]
+  accessState.dwarves[0] = {
+    ...accessState.dwarves[0],
+    position: { x: 7, y: 1 },
+    lastRole: 'build',
+    lastWorkPosition: { x: 8, y: 1 },
+  }
+
+  const prioritized = stepSimulation(accessState)
+  expect(prioritized.dwarves[0].task).toMatchObject({
+    kind: 'build',
+    constructionOrderId: 'access-ladder-order',
+  })
+
+  const recoveryState = makeStrandedStockRecoveryState()
+  recoveryState.safety.emergencyStone = 1
+  recoveryState.dwarves[0] = {
+    ...recoveryState.dwarves[0],
+    lastRole: 'dig',
+    lastWorkPosition: { x: 1, y: 2 },
+  }
+  const rescued = stepSimulation(recoveryState)
+  expect(rescued.dwarves[0].movement).toBe('grounded')
+  expect(rescued.dwarves[0].task).toMatchObject({
+    kind: 'haul',
+    purpose: 'recovery',
+  })
+})
+
+it('tracks lastRole and lastWorkPosition across dig, build, and haul completions', () => {
+  const digState = makeState(['#####', '.....', '..d..'])
+  digState.dwarves[0] = {
+    ...digState.dwarves[0],
+    position: { x: 1, y: 2 },
+    task: {
+      kind: 'dig',
+      target: { x: 2, y: 2 },
+      path: [],
+      progress: DIG_DURATION.dirt - 1,
+    },
+  }
+  const dug = advanceDig(digState, digState.dwarves[0])
+  expect(dug.dwarf.lastRole).toBe('dig')
+  expect(dug.dwarf.lastWorkPosition).toEqual({ x: 2, y: 2 })
+
+  const haulFromDig = stepSimulation({
+    ...digState,
+    world: dug.world,
+    dwarves: [
+      {
+        ...dug.dwarf,
+        position: { x: 1, y: 1 },
+        carrying: 'dirt',
+        carryingCount: 3,
+        task: {
+          kind: 'haul',
+          target: { x: 1, y: 1 },
+          path: [],
+          progress: 0,
+          block: 'dirt',
+          buildingId: 'stockpile-1',
+        },
+      },
+    ],
+  })
+  expect(haulFromDig.dwarves[0].lastRole).toBe('dig')
+  expect(haulFromDig.dwarves[0].lastWorkPosition).toEqual({ x: 2, y: 2 })
+
+  const buildState = makeState(['.....', '.....', '.....'])
+  buildState.world.buildings = buildState.world.buildings.filter(
+    ({ id }) => id !== 'bridge-3',
+  )
+  buildState.world.buildings.push({
+    id: 'build-track-ladder',
+    type: 'ladder',
+    position: { x: 3, y: 1 },
+    width: 1,
+    height: 1,
+    level: 1,
+    construction: 'planned',
+  })
+  buildState.constructionOrders = [
+    {
+      id: 'build-track-order',
+      buildingId: 'build-track-ladder',
+      type: 'ladder',
+      required: { stone: 1 },
+      reserved: { stone: 1 },
+      delivered: {},
+      progress: 0,
+      reason: 'policy',
+    },
+  ]
+  buildState.dwarves[0] = {
+    ...buildState.dwarves[0],
+    position: { x: 2, y: 1 },
+    carrying: 'stone',
+    lastRole: 'dig',
+    lastWorkPosition: { x: 0, y: 2 },
+    task: {
+      kind: 'build',
+      target: { x: 2, y: 1 },
+      path: [],
+      progress: BUILD_TICKS_PER_MATERIAL - 1,
+      block: 'stone',
+      buildingId: 'build-track-ladder',
+      constructionOrderId: 'build-track-order',
+    },
+  }
+  const built = stepSimulation(buildState)
+  expect(built.dwarves[0].lastRole).toBe('build')
+  expect(built.dwarves[0].lastWorkPosition).toEqual({ x: 3, y: 1 })
+})

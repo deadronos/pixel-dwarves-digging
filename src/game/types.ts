@@ -170,6 +170,8 @@ export type TaskState = {
   recoveryReason?: 'stranded' | 'storage-route'
 }
 
+export type DwarfRole = 'dig' | 'build' | 'haul'
+
 export type DwarfState = {
   id: string
   position: Position
@@ -179,6 +181,8 @@ export type DwarfState = {
   /** Blocks in the load when `carrying` is set. Absent means one. */
   carryingCount?: number
   noProgressTicks?: number
+  lastRole?: DwarfRole
+  lastWorkPosition?: Position
 }
 
 export const SHIPMENT_MODES = ['off', 'spoil', 'surplus'] as const

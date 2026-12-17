@@ -81,6 +81,11 @@ export function advanceHaul(
       )
     }
     const remaining = load - deposited
+    const preserveDigRole = dwarf.lastRole === 'dig'
+    const lastRole = preserveDigRole ? ('dig' as const) : ('haul' as const)
+    const lastWorkPosition = preserveDigRole
+      ? dwarf.lastWorkPosition
+      : { x: task.target.x, y: task.target.y }
     return {
       dwarf:
         remaining > 0
@@ -88,12 +93,16 @@ export function advanceHaul(
               ...dwarf,
               carrying: task.block,
               carryingCount: remaining,
+              lastRole,
+              ...(lastWorkPosition ? { lastWorkPosition } : {}),
               task: idleTask(),
             }
           : {
               ...dwarf,
               carrying: null,
               carryingCount: undefined,
+              lastRole,
+              ...(lastWorkPosition ? { lastWorkPosition } : {}),
               task: idleTask(),
             },
       world: depositedWorld,

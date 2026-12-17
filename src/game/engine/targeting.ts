@@ -33,6 +33,8 @@ export type TargetPlanningContext = {
   ) => TargetPlanningSnapshot
 }
 
+const DIG_CONTINUITY_RADIUS = 4
+
 const reachableWorkCache = new WeakMap<
   object,
   Map<string, ReachableExposedSolid[]>
@@ -40,6 +42,16 @@ const reachableWorkCache = new WeakMap<
 
 export function distance(first: Position, second: Position): number {
   return Math.abs(first.x - second.x) + Math.abs(first.y - second.y)
+}
+
+function digContinuityBonus(
+  dwarf: Pick<DwarfState, 'lastRole' | 'lastWorkPosition'> | undefined,
+  target: Position,
+): number {
+  if (dwarf?.lastRole !== 'dig' || !dwarf.lastWorkPosition) return 0
+  const offset = distance(target, dwarf.lastWorkPosition)
+  if (offset > DIG_CONTINUITY_RADIUS) return 0
+  return offset <= 2 ? 2 : 1
 }
 
 export function taskKey(position: Position): string {
@@ -70,6 +82,7 @@ export function scoreTarget(
   state: SimulationState,
   target: Position,
   pathLength: number,
+  dwarf?: Pick<DwarfState, 'lastRole' | 'lastWorkPosition'>,
 ): number {
   const block = blockAt(state.world, target.y * state.world.width + target.x)
   const mineralBonus = MINERAL_BLOCKS.has(block) ? 50 : 0
@@ -88,7 +101,12 @@ export function scoreTarget(
         ? depthBonus - pathLength
         : mineralBonus + preferredBonus - pathLength
 
-  return baseScore + mineralBonus + preferredBonus
+  return (
+    baseScore +
+    mineralBonus +
+    preferredBonus +
+    digContinuityBonus(dwarf, target)
+  )
 }
 
 function compareCandidates(
@@ -121,7 +139,11 @@ export function createTargetPlanningContext(
         plannedPolicy = currentState.policy
       }
 
-      const key = `${dwarf.id}:${taskKey(dwarf.position)}`
+      const continuityKey =
+        dwarf.lastRole === 'dig' && dwarf.lastWorkPosition
+          ? `:${dwarf.lastRole}:${taskKey(dwarf.lastWorkPosition)}`
+          : ''
+      const key = `${dwarf.id}:${taskKey(dwarf.position)}${continuityKey}`
       const cached = snapshots.get(key)
       if (cached) return cached
 
@@ -132,7 +154,7 @@ export function createTargetPlanningContext(
         target,
         path,
         stand: path.at(-1) ?? dwarf.position,
-        score: scoreTarget(currentState, target, path.length),
+        score: scoreTarget(currentState, target, path.length, dwarf),
       }))
       const snapshot = {
         reachableCandidates,

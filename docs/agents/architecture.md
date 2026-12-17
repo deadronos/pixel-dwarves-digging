@@ -6,9 +6,10 @@ connects the two.
 
 ## Simulation
 
-- `src/game/engine.ts` — tick orchestrator; `engine/` has targeting, access
-  requests, recovery and per-task advancement (dig, haul, build, and the
-  anchor task that rebuilds a return ladder after a straight-down dig).
+- `src/game/engine.ts` — tick orchestrator; `engine/` has targeting (including
+  mild role continuity), access requests, recovery and per-task advancement
+  (dig, haul, build, and the anchor task that rebuilds a return ladder after a
+  straight-down dig).
   `engine/safetyObservation.ts` derives the colony's work and recovery facts,
   `engine/safetyState.ts` applies the phase transitions, and
   `engine/frontierRecovery.ts` previews access builds when mining stalls,
