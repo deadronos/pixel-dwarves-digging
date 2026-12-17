@@ -95,9 +95,13 @@ export type HudViewModel = {
 }
 
 export type InspectorViewModel = {
+  runNumber: number
+  seed: string
+  tick: number
   progress: number
   totalCleared: number
   remainingSolids: number
+  stoneStored: number
   dwarfCounts: DwarfCounts
   biomeLabel: string
   discoveredRelics: number
@@ -316,9 +320,13 @@ export function getInspectorViewModel(
   const prestige = getPrestigeSummary(simulation)
 
   const result: InspectorViewModel = {
+    runNumber: simulation.world.runNumber,
+    seed: simulation.world.seed,
+    tick: simulation.tick,
     progress: excavation.progress,
     totalCleared: simulation.totalCleared,
     remainingSolids: excavation.remaining,
+    stoneStored: simulation.inventory.stone,
     dwarfCounts,
     biomeLabel: biome.label,
     discoveredRelics: simulation.discoveredRelics,
