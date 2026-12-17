@@ -31,6 +31,10 @@ function WorldStage({
     (state) => state.simulation.constructionOrders,
   )
   const upgrades = useGameStore((state) => state.simulation.upgrades)
+  const freight = useGameStore((state) => state.simulation.freight)
+  const accessRequests = useGameStore(
+    (state) => state.simulation.accessRequests,
+  )
   const lastEvents = useGameStore((state) => state.lastEvents)
   const speed = useGameStore((state) => state.speed)
   const paused = useGameStore((state) => state.paused)
@@ -43,6 +47,8 @@ function WorldStage({
       dwarves={dwarves}
       constructionOrders={constructionOrders}
       upgrades={upgrades}
+      freight={freight}
+      accessRequests={accessRequests}
       lastEvents={lastEvents}
       speed={speed}
       paused={paused}

@@ -34,15 +34,26 @@ connects the two.
 ## Rendering
 
 - `src/components/WorldCanvas.tsx` — R3F canvas, camera, on-demand rendering,
-  hover inspection tooltip, pinned dwarf card, dashed task-path overlay, and
-  click-to-follow dwarf tracking; `*Layer.tsx` draw terrain, mining overlays,
-  buildings and dwarves. The canvas is `flat` (no tone mapping), so palette hex
-  values are the literal on-screen colours. `palette.test.ts` enforces minimum
-  perceptual distance between every block and building colour
+  hover inspection tooltip, pinned dwarf card, dashed task-path overlay,
+  click-to-follow dwarf tracking, toggleable map overlay lenses (`Routes`,
+  `Logistics`, `Biomes`), and projected non-blocking biome labels; `*Layer.tsx`
+  draw terrain, mining overlays, buildings, map overlays, and dwarves. The
+  canvas is `flat` (no tone mapping), so palette hex values are the literal
+  on-screen colours. `palette.test.ts` enforces minimum perceptual distance
+  between every block and building colour
 - `src/components/worldInspection.ts` — pure screen-to-world coordinate
   projection (DPR-invariant CSS viewport math), click-vs-drag detection,
   priority hit resolution (dwarf > building > terrain cell), inspection summary
   formatting, tooltip edge placement, and dashed path-preview geometry math
+- `src/components/mapOverlays.ts` — pure geometry, layout, and viewport
+  projection helpers for the three toggleable map overlay lenses (`Routes`,
+  `Logistics`, `Biomes`), keeping `OverlayLayer` rendering math unit-testable
+  without WebGL
+- `src/components/OverlayLayer.tsx` — Three.js overlay layer rendering batched
+  per-dwarf routes and target markers, linked depot freight routes, depot/outpost
+  coverage rings, open/blocked `accessRequests` markers, and biome band
+  boundary ticks at `z = 0.68–0.8` beneath dwarf sprites (`z = 1`), invalidating
+  demand rendering only while lenses are active or toggling off
 - `src/components/dwarfInterpolation.ts` — pure interpolation math for dwarf
   movement between 10 Hz ticks: progress clamping, per-tick walk budget and snap
   threshold (derived from speed and the move-speed/satchel upgrades), vertical
