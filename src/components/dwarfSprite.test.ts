@@ -4,10 +4,13 @@ import {
   DWARF_ATLAS_FRAMES,
   DWARF_ATLAS_HEIGHT,
   DWARF_ATLAS_WIDTH,
+  DWARF_BEARD_COLORS,
+  DWARF_BEARD_STYLES,
   DWARF_FRAME_ART,
   DWARF_FRAME_HEIGHT,
   DWARF_FRAME_MS,
   DWARF_FRAME_WIDTH,
+  DWARF_HELMET_STYLES,
   DWARF_INDICATORS,
   DWARF_POSES,
   DWARF_SPRITE_PALETTE,
@@ -16,7 +19,12 @@ import {
   dwarfFrameSlot,
   dwarfIndicatorFor,
   dwarfPoseFor,
+  dwarfUpgradeTiersFor,
+  dwarfVariantFor,
   isPoseAnimated,
+  MAX_LAMP_TIER,
+  MAX_SATCHEL_TIER,
+  MAX_TOOL_TIER,
   POSE_FRAME_COUNTS,
 } from './dwarfSprite'
 
@@ -38,6 +46,13 @@ function framePixels(data: Uint8Array, slot: number): (number[] | null)[][] {
     rows.push(row)
   }
   return rows
+}
+
+function frameKey(data: Uint8Array, slot: number): string {
+  return framePixels(data, slot)
+    .flat()
+    .map((pixel) => (pixel ? pixel.join(',') : ''))
+    .join('|')
 }
 
 function hexToRgba(hex: string): number[] {
@@ -77,6 +92,9 @@ describe('dwarf sprite art', () => {
           for (const glyph of row) {
             expect(known.has(glyph), `unknown glyph ${glyph}`).toBe(true)
           }
+        }
+        for (const [, , glyph] of frame.overlay ?? []) {
+          expect(known.has(glyph), `unknown overlay glyph ${glyph}`).toBe(true)
         }
       }
     }
@@ -127,17 +145,24 @@ describe('dwarf sprite art', () => {
     expect(Array.from(first)).not.toEqual(Array.from(second))
   })
 
-  it('animates walk, work and carry frames differently', () => {
+  it('animates walk, climb, work, build and carry frames differently', () => {
     const data = createDwarfAtlas(BODY_COLOR)
-    for (const pose of ['walk', 'work', 'carry'] as const) {
+    for (const pose of ['walk', 'climb', 'work', 'build', 'carry'] as const) {
+      expect(isPoseAnimated(pose)).toBe(true)
       const frames = Array.from({ length: POSE_FRAME_COUNTS[pose] }, (_, i) =>
-        framePixels(data, dwarfFrameSlot(pose, i))
-          .flat()
-          .map((pixel) => (pixel ? pixel.join(',') : ''))
-          .join('|'),
+        frameKey(data, dwarfFrameSlot(pose, i)),
       )
       expect(new Set(frames).size, `${pose} frames are distinct`).toBe(
         POSE_FRAME_COUNTS[pose],
+      )
+    }
+  })
+
+  it('keeps the hammering build pose distinct from pickaxe mining', () => {
+    const data = createDwarfAtlas(BODY_COLOR)
+    for (let frame = 0; frame < POSE_FRAME_COUNTS.build; frame += 1) {
+      expect(frameKey(data, dwarfFrameSlot('build', frame))).not.toBe(
+        frameKey(data, dwarfFrameSlot('work', frame)),
       )
     }
   })
@@ -166,18 +191,155 @@ describe('dwarf sprite art', () => {
 
   it('keeps the indicator band empty when there is nothing to show', () => {
     const data = createDwarfAtlas(BODY_COLOR)
-    const none = framePixels(data, dwarfFrameSlot('idle', 0, 'none'))
+    for (const pose of DWARF_POSES) {
+      const none = framePixels(data, dwarfFrameSlot(pose, 0, 'none'))
+      expect(
+        none
+          .slice(0, 3)
+          .flat()
+          .every((pixel) => pixel === null),
+        `${pose} indicator band`,
+      ).toBe(true)
+    }
+  })
+})
+
+describe('dwarf upgrade visuals and character variety', () => {
+  it('bounds upgrade visual tiers so uncapped levels cap cleanly', () => {
     expect(
-      none
-        .slice(0, 3)
-        .flat()
-        .every((pixel) => pixel === null),
-    ).toBe(true)
+      dwarfUpgradeTiersFor({ toolPower: -2, satchel: 0, prospecting: 0 }),
+    ).toEqual({
+      toolTier: 0,
+      satchelTier: 0,
+      lampTier: 0,
+    })
+    expect(
+      dwarfUpgradeTiersFor({ toolPower: 1, satchel: 2, prospecting: 1 }),
+    ).toEqual({
+      toolTier: 1,
+      satchelTier: 2,
+      lampTier: 1,
+    })
+    expect(
+      dwarfUpgradeTiersFor({ toolPower: 99, satchel: 50, prospecting: 12 }),
+    ).toEqual({
+      toolTier: MAX_TOOL_TIER,
+      satchelTier: MAX_SATCHEL_TIER,
+      lampTier: MAX_LAMP_TIER,
+    })
+  })
+
+  it('upgrades the pickaxe visually across toolPower tiers', () => {
+    const sheets = Array.from({ length: MAX_TOOL_TIER + 1 }, (_, toolTier) =>
+      createDwarfAtlas(BODY_COLOR, { upgrades: { toolTier } }),
+    )
+    const workKeys = sheets.map((sheet) =>
+      frameKey(sheet, dwarfFrameSlot('work', 0)),
+    )
+    expect(new Set(workKeys).size).toBe(MAX_TOOL_TIER + 1)
+
+    // Tier 2 introduces a gold-tipped pickaxe at [11, 3] in PICK_RAISED.
+    const tier2Tip = framePixels(sheets[2], dwarfFrameSlot('work', 0))[3][11]
+    expect(tier2Tip).toEqual(hexToRgba('#f5c542'))
+  })
+
+  it('grows the pack on the dwarf back as satchel tier increases', () => {
+    const sheets = Array.from(
+      { length: MAX_SATCHEL_TIER + 1 },
+      (_, satchelTier) =>
+        createDwarfAtlas(BODY_COLOR, { upgrades: { satchelTier } }),
+    )
+    const counts = sheets.map((sheet) =>
+      opaqueCount(sheet, dwarfFrameSlot('idle', 0)),
+    )
+    for (let tier = 1; tier <= MAX_SATCHEL_TIER; tier += 1) {
+      expect(counts[tier]).toBeGreaterThan(counts[tier - 1])
+    }
+    // Keep the climbing hand pixel at [0, 10] in CLIMB_RIGHT intact.
+    const climbRight = framePixels(
+      sheets[MAX_SATCHEL_TIER],
+      dwarfFrameSlot('climb', 2),
+    )
+    expect(climbRight[10][0]).toEqual(hexToRgba(DWARF_SPRITE_PALETTE.s))
+  })
+
+  it('adds a glowing helmet lamp as prospecting tier increases', () => {
+    const sheets = Array.from({ length: MAX_LAMP_TIER + 1 }, (_, lampTier) =>
+      createDwarfAtlas(BODY_COLOR, { upgrades: { lampTier } }),
+    )
+    const idleKeys = sheets.map((sheet) =>
+      frameKey(sheet, dwarfFrameSlot('idle', 0)),
+    )
+    expect(new Set(idleKeys).size).toBe(MAX_LAMP_TIER + 1)
+
+    const tier1Lamp = framePixels(sheets[1], dwarfFrameSlot('idle', 0))[6][8]
+    const tier2Lamp = framePixels(sheets[2], dwarfFrameSlot('idle', 0))[5][8]
+    expect(tier1Lamp).toEqual(hexToRgba(DWARF_SPRITE_PALETTE.L))
+    expect(tier2Lamp).toEqual(hexToRgba(DWARF_SPRITE_PALETTE.G))
+  })
+
+  it('renders distinct helmet, beard and colour variants per dwarf', () => {
+    const helmetKeys = DWARF_HELMET_STYLES.map((helmetStyle) =>
+      frameKey(
+        createDwarfAtlas(BODY_COLOR, {
+          variant: {
+            helmetStyle,
+            beardStyle: 'full',
+            beardColor: DWARF_BEARD_COLORS[0],
+          },
+        }),
+        dwarfFrameSlot('idle', 0),
+      ),
+    )
+    expect(new Set(helmetKeys).size).toBe(DWARF_HELMET_STYLES.length)
+
+    const beardKeys = DWARF_BEARD_STYLES.map((beardStyle) =>
+      frameKey(
+        createDwarfAtlas(BODY_COLOR, {
+          variant: {
+            helmetStyle: 'dome',
+            beardStyle,
+            beardColor: DWARF_BEARD_COLORS[0],
+          },
+        }),
+        dwarfFrameSlot('idle', 0),
+      ),
+    )
+    expect(new Set(beardKeys).size).toBe(DWARF_BEARD_STYLES.length)
+
+    const indexSheets = Array.from({ length: 8 }, (_, index) =>
+      frameKey(
+        createDwarfAtlas(BODY_COLOR, { variant: dwarfVariantFor(index) }),
+        dwarfFrameSlot('idle', 0),
+      ),
+    )
+    // All 6 starter dwarves and extra-bunk recruits look distinct even on the
+    // same tunic colour.
+    expect(new Set(indexSheets).size).toBe(8)
   })
 })
 
 describe('dwarf pose selection', () => {
-  it('prefers walking over the task pose', () => {
+  it('prefers climbing over walking or carrying when moving vertically', () => {
+    expect(
+      dwarfPoseFor({
+        taskKind: 'dig',
+        carrying: false,
+        moving: true,
+        climbing: true,
+      }),
+    ).toBe('climb')
+    expect(
+      dwarfPoseFor({
+        taskKind: 'haul',
+        carrying: true,
+        moving: true,
+        climbing: true,
+      }),
+    ).toBe('climb')
+  })
+
+  it('prefers walking or carrying over the task pose when moving horizontally', () => {
     expect(
       dwarfPoseFor({ taskKind: 'dig', carrying: false, moving: true }),
     ).toBe('walk')
@@ -186,16 +348,35 @@ describe('dwarf pose selection', () => {
     ).toBe('carry')
   })
 
-  it('shows work frames when standing at a dig or build target', () => {
+  it('does not climb when standing still', () => {
+    expect(
+      dwarfPoseFor({
+        taskKind: 'idle',
+        carrying: false,
+        moving: false,
+        climbing: true,
+      }),
+    ).toBe('idle')
+    expect(
+      dwarfPoseFor({
+        taskKind: 'build',
+        carrying: true,
+        moving: false,
+        climbing: true,
+      }),
+    ).toBe('build')
+  })
+
+  it('shows work frames for dig and hammering build frames for build and anchor', () => {
     expect(
       dwarfPoseFor({ taskKind: 'dig', carrying: false, moving: false }),
     ).toBe('work')
     expect(
       dwarfPoseFor({ taskKind: 'build', carrying: true, moving: false }),
-    ).toBe('work')
+    ).toBe('build')
     expect(
       dwarfPoseFor({ taskKind: 'anchor', carrying: true, moving: false }),
-    ).toBe('work')
+    ).toBe('build')
   })
 
   it('falls back to carry then idle', () => {

@@ -24,6 +24,7 @@ import {
 import {
   type DwarfTrack,
   isAnyTrackMoving,
+  isTrackClimbing,
   isTrackMoving,
   nextTracks,
   snapDistanceFor,
@@ -31,11 +32,13 @@ import {
 } from './dwarfInterpolation'
 import {
   type DwarfPose,
+  type DwarfUpgradeTiers,
   dwarfFrameFor,
   dwarfFrameOffset,
   dwarfFrameSlot,
   dwarfIndicatorFor,
   dwarfPoseFor,
+  dwarfUpgradeTiersFor,
 } from './dwarfSprite'
 import {
   createDwarfSpriteTexture,
@@ -78,6 +81,10 @@ type DwarfVisual = {
 type DwarfActorProps = {
   id: string
   color: string
+  variantIndex: number
+  toolTier: number
+  satchelTier: number
+  lampTier: number
   /** Block being hauled, or null. Drives the carried chip above the head. */
   carrying: MineableBlockType | null
   awaitingRecovery: boolean
@@ -85,6 +92,7 @@ type DwarfActorProps = {
     id: string,
     visual: { group: Group; texture: Texture } | null,
   ) => void
+  setVisualTexture: (id: string, texture: Texture) => void
 }
 
 /**
@@ -96,12 +104,27 @@ type DwarfActorProps = {
 const DwarfActor = memo(function DwarfActor({
   id,
   color,
+  variantIndex,
+  toolTier,
+  satchelTier,
+  lampTier,
   carrying,
   awaitingRecovery,
   register,
+  setVisualTexture,
 }: DwarfActorProps) {
-  const texture = useMemo(() => createDwarfSpriteTexture(color), [color])
+  const texture = useMemo(
+    () =>
+      createDwarfSpriteTexture(color, {
+        variant: variantIndex,
+        upgrades: { toolTier, satchelTier, lampTier },
+      }),
+    [color, variantIndex, toolTier, satchelTier, lampTier],
+  )
   useEffect(() => () => texture.dispose(), [texture])
+
+  const textureRef = useRef(texture)
+  textureRef.current = texture
 
   const chipColor = carrying ? BLOCK_COLORS[carrying] : null
   const chipTexture = useMemo(
@@ -112,11 +135,15 @@ const DwarfActor = memo(function DwarfActor({
 
   const attach = useCallback(
     (group: Group | null) => {
-      register(id, group ? { group, texture } : null)
+      register(id, group ? { group, texture: textureRef.current } : null)
       return () => register(id, null)
     },
-    [id, register, texture],
+    [id, register],
   )
+
+  useLayoutEffect(() => {
+    setVisualTexture(id, texture)
+  }, [id, texture, setVisualTexture])
 
   return (
     <group ref={attach}>
@@ -162,11 +189,16 @@ const DwarfActor = memo(function DwarfActor({
 })
 
 /** Picks the pose for a dwarf from its task and whether it is mid-stride. */
-function poseFor(dwarf: DwarfState, moving: boolean): DwarfPose {
+function poseFor(
+  dwarf: DwarfState,
+  moving: boolean,
+  climbing: boolean,
+): DwarfPose {
   return dwarfPoseFor({
     taskKind: dwarf.task.kind,
     carrying: dwarf.carrying !== null,
     moving,
+    climbing,
   })
 }
 
@@ -176,6 +208,14 @@ function indicatorFor(dwarf: DwarfState) {
       dwarf.task.purpose === 'recovery' || dwarf.movement === 'stranded',
     isWorking: dwarf.task.kind !== 'idle',
   })
+}
+
+function sameUpgradeTiers(a: DwarfUpgradeTiers, b: DwarfUpgradeTiers): boolean {
+  return (
+    a.toolTier === b.toolTier &&
+    a.satchelTier === b.satchelTier &&
+    a.lampTier === b.lampTier
+  )
 }
 
 /**
@@ -199,6 +239,13 @@ export default function DwarfLayer({
   // paused colony shows a frozen pose instead of breathing in place.
   const clock = useRef(0)
 
+  const { toolPower, satchel, prospecting } = upgrades
+  const upgradeTiers = useMemo(
+    () => dwarfUpgradeTiersFor({ toolPower, satchel, prospecting }),
+    [toolPower, satchel, prospecting],
+  )
+  const lastUpgradeTiers = useRef<DwarfUpgradeTiers>(upgradeTiers)
+
   const register = useCallback(
     (id: string, visual: { group: Group; texture: Texture } | null) => {
       if (!visual) {
@@ -206,13 +253,15 @@ export default function DwarfLayer({
         return
       }
       const existing = visuals.current.get(id)
+      const facing = existing?.facing ?? 1
       visuals.current.set(id, {
         group: visual.group,
         texture: visual.texture,
         slot: existing?.slot ?? -1,
-        facing: existing?.facing ?? 1,
+        facing,
         lastX: existing?.lastX ?? Number.NaN,
       })
+      visual.group.scale.x = facing
       const track = tracks.current.get(id)
       if (track) {
         const position = trackPosition(track, performance.now())
@@ -221,6 +270,15 @@ export default function DwarfLayer({
     },
     [],
   )
+
+  const setVisualTexture = useCallback((id: string, texture: Texture) => {
+    const visual = visuals.current.get(id)
+    if (!visual || visual.texture === texture) return
+    visual.texture = texture
+    if (visual.slot >= 0) {
+      texture.offset.x = dwarfFrameOffset(visual.slot)
+    }
+  }, [])
 
   // A tick landed: start a new segment per dwarf from where it was heading.
   useLayoutEffect(() => {
@@ -232,25 +290,52 @@ export default function DwarfLayer({
       SIMULATION_TICK_MS,
       snapDistanceFor(upgrades, speed),
     )
-    for (const dwarf of dwarves) {
+    dwarves.forEach((dwarf, index) => {
       const track = tracks.current.get(dwarf.id)
       const visual = visuals.current.get(dwarf.id)
-      if (!track || !visual) continue
+      if (!track || !visual) return
       const position = trackPosition(track, now)
       visual.group.position.set(position.x + 0.5, position.y + 0.5, DWARF_Z)
       visual.lastX = position.x
-      // A dwarf that just got a new target turns towards it, so the pickaxe
-      // swings at the block it is actually mining.
-      const target = dwarf.task.target
-      if (target && target.x !== dwarf.position.x) {
-        visual.facing = target.x < dwarf.position.x ? -1 : 1
+
+      const moving = isTrackMoving(track, now)
+      const climbing = isTrackClimbing(track, now, dwarf.movement)
+      if (track.to.x !== track.from.x) {
+        visual.facing = track.to.x > track.from.x ? 1 : -1
         visual.group.scale.x = visual.facing
+      } else if (!climbing) {
+        // A dwarf standing at its target turns towards it, so the pickaxe or
+        // hammer swings at the block or site it is actually working on.
+        const target = dwarf.task.target
+        if (target && target.x !== dwarf.position.x) {
+          visual.facing = target.x < dwarf.position.x ? -1 : 1
+          visual.group.scale.x = visual.facing
+        }
       }
-    }
-    // Dwarves can change while paused (save import, new run), so the new
-    // positions have to reach the screen even though no tick will ask for one.
-    if (paused) invalidate()
-  }, [dwarves, upgrades, speed, invalidate, paused])
+
+      if (paused) {
+        const pose = poseFor(dwarf, moving, climbing)
+        const frame = dwarfFrameFor(
+          pose,
+          clock.current + index * FRAME_PHASE_STEP_MS,
+        )
+        const slot = dwarfFrameSlot(pose, frame, indicatorFor(dwarf))
+        if (slot !== visual.slot) {
+          visual.slot = slot
+          visual.texture.offset.x = dwarfFrameOffset(slot)
+        }
+      }
+    })
+
+    const upgradesChanged = !sameUpgradeTiers(
+      lastUpgradeTiers.current,
+      upgradeTiers,
+    )
+    lastUpgradeTiers.current = upgradeTiers
+    // Dwarves or upgrades can change while paused (save import, new run,
+    // purchase), and upgrades can change while idle without a tick arriving.
+    if (paused || upgradesChanged) invalidate()
+  }, [dwarves, upgrades, upgradeTiers, speed, invalidate, paused])
 
   useFrame((_, delta) => {
     // Paused means static: keep the last rendered pose and request no frames.
@@ -264,10 +349,13 @@ export default function DwarfLayer({
       if (!visual) return
       const track = tracks.current.get(dwarf.id)
       const moving = track ? isTrackMoving(track, now) : false
+      const climbing = track
+        ? isTrackClimbing(track, now, dwarf.movement)
+        : false
       const position = track ? trackPosition(track, now) : dwarf.position
       if (moving) awake = true
 
-      // Face the direction of travel.
+      // Face the horizontal direction of travel; keep facing steady on ladders.
       const dx = position.x - visual.lastX
       if (Math.abs(dx) > 1e-4) {
         visual.facing = dx > 0 ? 1 : -1
@@ -277,7 +365,7 @@ export default function DwarfLayer({
 
       visual.group.position.set(position.x + 0.5, position.y + 0.5, DWARF_Z)
 
-      const pose = poseFor(dwarf, moving)
+      const pose = poseFor(dwarf, moving, climbing)
       const frame = dwarfFrameFor(
         pose,
         clock.current + index * FRAME_PHASE_STEP_MS,
@@ -303,9 +391,14 @@ export default function DwarfLayer({
           key={dwarf.id}
           id={dwarf.id}
           color={DWARF_COLORS[index % DWARF_COLORS.length]}
+          variantIndex={index}
+          toolTier={upgradeTiers.toolTier}
+          satchelTier={upgradeTiers.satchelTier}
+          lampTier={upgradeTiers.lampTier}
           carrying={dwarf.carrying}
           awaitingRecovery={getDwarfRecoveryWait(dwarf) !== null}
           register={register}
+          setVisualTexture={setVisualTexture}
         />
       ))}
     </group>

@@ -141,6 +141,22 @@ export function isTrackMoving(track: DwarfTrack, now: number): boolean {
 }
 
 /**
+ * Whether a dwarf is actively climbing vertically (e.g. on a ladder) rather
+ * than walking horizontally or falling.
+ */
+export function isTrackClimbing(
+  track: DwarfTrack,
+  now: number,
+  movement: 'grounded' | 'falling' | 'stranded' = 'grounded',
+): boolean {
+  if (movement === 'falling') return false
+  if (!isTrackMoving(track, now)) return false
+  const dx = Math.abs(track.to.x - track.from.x)
+  const dy = Math.abs(track.to.y - track.from.y)
+  return dy > dx
+}
+
+/**
  * Whether any dwarf is still mid-interpolation. The renderer uses this to keep
  * asking for frames while movement is animating, and to stop once everyone has
  * arrived.
