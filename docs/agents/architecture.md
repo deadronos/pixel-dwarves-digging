@@ -37,11 +37,14 @@ connects the two.
   block and building colour
 - `src/components/dwarfInterpolation.ts` — pure interpolation math for dwarf
   movement between 10 Hz ticks: progress clamping, per-tick walk budget and snap
-  threshold (derived from speed and the move-speed/satchel upgrades), "is anyone
-  still moving". `DwarfLayer` samples it per frame and drives mesh positions
-  through refs, keeping demand rendering awake only while someone is walking
+  threshold (derived from speed and the move-speed/satchel upgrades), vertical
+  ladder-climb detection, "is anyone still moving". `DwarfLayer` samples it per
+  frame and drives mesh positions through refs, keeping demand rendering awake
+  only while someone is walking or animating
 - `src/components/dwarfSprite.ts` — procedural pixel-art dwarf sprites: the
-  12 x 17 frame art as character grids, pose/frame/indicator selection, and the
+  12 x 17 frame art as character grids (`idle`, `walk`, `climb`, `work`, `build`,
+  `carry`), pose/frame/indicator selection, per-dwarf helmet/beard variety,
+  bounded upgrade visual tiers (`toolPower`, `satchel`, `prospecting`), and the
   RGBA sheet builder. No image assets. `dwarfSprite.test.ts` guards the art grid
   and the animation maths
 - `src/components/dwarfTexture.ts` — turns a generated dwarf sheet into a

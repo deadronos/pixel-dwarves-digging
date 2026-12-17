@@ -3,9 +3,10 @@ import { darkenHex, parseHexColor, type Rgb } from './colorMath'
 /**
  * Procedural pixel-art dwarves.
  *
- * Everything here is pure: it turns a body colour plus a pose into RGBA bytes
- * for a sprite sheet `DataTexture`, and picks which frame to show. No image
- * assets, no Three.js, no React — so it is cheap to unit test.
+ * Everything here is pure: it turns a body colour, character variant and
+ * upgrade tiers into RGBA bytes for a sprite sheet `DataTexture`, and picks
+ * which frame to show. No image assets, no Three.js, no React — so it is
+ * cheap to unit test.
  *
  * One sheet holds every pose frame x every status indicator, laid out as a
  * single row of frames. `DwarfLayer` points one plane at a frame by sliding
@@ -21,28 +22,86 @@ export const DWARF_SPRITE_WIDTH = 1
 export const DWARF_SPRITE_HEIGHT =
   (DWARF_FRAME_HEIGHT / DWARF_FRAME_WIDTH) * DWARF_SPRITE_WIDTH
 
-export const DWARF_POSES = ['idle', 'walk', 'work', 'carry'] as const
+export const DWARF_POSES = [
+  'idle',
+  'walk',
+  'climb',
+  'work',
+  'build',
+  'carry',
+] as const
 export type DwarfPose = (typeof DWARF_POSES)[number]
 
 /** How many frames each pose animates through. */
 export const POSE_FRAME_COUNTS: Readonly<Record<DwarfPose, number>> = {
   idle: 1,
   walk: 3,
+  climb: 3,
   work: 3,
+  build: 3,
   carry: 3,
 }
 
 export const DWARF_INDICATORS = ['none', 'working', 'recovery'] as const
 export type DwarfIndicator = (typeof DWARF_INDICATORS)[number]
 
+export const DWARF_HELMET_STYLES = ['dome', 'crested', 'banded'] as const
+export type DwarfHelmetStyle = (typeof DWARF_HELMET_STYLES)[number]
+
+export const DWARF_BEARD_STYLES = ['full', 'pointed', 'forked'] as const
+export type DwarfBeardStyle = (typeof DWARF_BEARD_STYLES)[number]
+
+export const DWARF_BEARD_COLORS = [
+  '#e9e1cd',
+  '#c9713f',
+  '#7a5236',
+  '#a4acb8',
+  '#ddb25b',
+  '#484042',
+] as const
+
+export type DwarfVariant = {
+  helmetStyle: DwarfHelmetStyle
+  beardStyle: DwarfBeardStyle
+  beardColor: string
+}
+
+export type DwarfUpgradeTiers = {
+  toolTier: number
+  satchelTier: number
+  lampTier: number
+}
+
+export const MAX_TOOL_TIER = 3
+export const MAX_SATCHEL_TIER = 3
+export const MAX_LAMP_TIER = 2
+
+export const DEFAULT_DWARF_VARIANT: DwarfVariant = {
+  helmetStyle: 'dome',
+  beardStyle: 'full',
+  beardColor: DWARF_BEARD_COLORS[0],
+}
+
+export const DEFAULT_UPGRADE_TIERS: DwarfUpgradeTiers = {
+  toolTier: 0,
+  satchelTier: 0,
+  lampTier: 0,
+}
+
+export type DwarfSpriteOptions = {
+  variant?: DwarfVariant | number
+  upgrades?: Partial<DwarfUpgradeTiers>
+}
+
 /** Milliseconds per animation frame. */
 export const DWARF_FRAME_MS = 150
 
 /**
  * Colours used by the art. The body colour is the dwarf's own palette entry
- * (see `DWARF_COLORS`); every other colour is fixed so all dwarves read as
- * the same species. The dark outline is what keeps a 9 x 13 pixel dwarf
- * legible against the terrain palette.
+ * (see `DWARF_COLORS`), and beard/tool/lamp glyphs can vary per dwarf or
+ * upgrade tier; fixed colours keep all dwarves reading as the same species.
+ * The dark outline is what keeps a 9 x 13 pixel dwarf legible against the
+ * terrain palette.
  */
 const SPRITE_COLORS: Readonly<Record<string, string>> = {
   o: '#131a1f',
@@ -53,17 +112,31 @@ const SPRITE_COLORS: Readonly<Record<string, string>> = {
   l: '#46505c',
   k: '#232a30',
   p: '#cfd7e0',
+  P: '#cfd7e0',
   w: '#8a6239',
+  m: '#d99b43',
+  a: '#7a5130',
+  A: '#c78f52',
+  L: '#f5c542',
+  G: '#fff4a8',
   g: '#f5c542',
   r: '#e2594f',
 }
+
+/** Pickaxe head/tip palettes indexed by `toolTier` (0..MAX_TOOL_TIER). */
+const TOOL_TIER_COLORS: readonly { head: string; tip: string }[] = [
+  { head: '#cfd7e0', tip: '#cfd7e0' },
+  { head: '#dce5ef', tip: '#ffffff' },
+  { head: '#e4ecf4', tip: '#f5c542' },
+  { head: '#f5c542', tip: '#fff099' },
+]
 
 type Pixel = readonly [x: number, y: number, glyph: string]
 
 type SpriteFrame = {
   /** 17 rows of 12 legend chars, top row first. */
   art: readonly string[]
-  /** Pixels drawn on top of `art`, e.g. the pickaxe. */
+  /** Pixels drawn on top of `art`, e.g. the pickaxe or hammer. */
   overlay?: readonly Pixel[]
 }
 
@@ -76,10 +149,14 @@ type SpriteFrame = {
  * | `o` | outline |
  * | `h` `H` | helmet shade / highlight |
  * | `s` | skin |
- * | `b` | beard |
+ * | `b` | beard (tinted by dwarf variant) |
  * | `t` `T` | tunic (dwarf colour) / tunic shadow |
  * | `l` `k` | trousers / boots |
- * | `p` `w` | pick head / handle |
+ * | `p` `P` | pick head / pick tip (brightens/gilds with `toolPower`) |
+ * | `w` | tool handle |
+ * | `m` | builder's hammer head |
+ * | `a` `A` | satchel leather / trim (`satchel` upgrade) |
+ * | `L` `G` | helmet lamp amber / bright glow (`prospecting` upgrade) |
  * | `g` `r` | working / recovery indicator |
  *
  * Rows 0-2 are reserved for the status indicator, which is stamped on top of
@@ -147,6 +224,69 @@ const BODY_SWING: readonly string[] = [
   '..okk..kko..',
 ]
 
+/** Climbing a ladder: left arm reaching high, right arm lower, left leg raised. */
+const CLIMB_LEFT: readonly string[] = [
+  '............',
+  '............',
+  '............',
+  '.s..........',
+  '.Tooooooo...',
+  '.TohHHHHho..',
+  '..oHHHHHHo..',
+  '.oooooooooo.',
+  '..osssssso..',
+  '..osossosoT.',
+  '.otbbbbbbtTs',
+  '.otbbbbbbto.',
+  '.ottbbbbtto.',
+  '.otttttttto.',
+  '.otTTTTTTto.',
+  '.okkollllo..',
+  '......okko..',
+]
+
+/** Climbing a ladder: mid-pull with both hands gripping at head level. */
+const CLIMB_MID: readonly string[] = [
+  '............',
+  '............',
+  '............',
+  '............',
+  '...oooooo...',
+  '.sohHHHHhos.',
+  '.ToHHHHHHoT.',
+  '.oooooooooo.',
+  '..osssssso..',
+  '..osossoso..',
+  '.otbbbbbbto.',
+  '.otbbbbbbto.',
+  '.ottbbbbtto.',
+  '.otttttttto.',
+  '.otTTTTTTto.',
+  '..ollllllo..',
+  '...okkkko...',
+]
+
+/** Climbing a ladder: right arm reaching high, left arm lower, right leg raised. */
+const CLIMB_RIGHT: readonly string[] = [
+  '............',
+  '............',
+  '............',
+  '..........s.',
+  '...ooooooT..',
+  '..ohHHHHhoT.',
+  '..oHHHHHHo..',
+  '.oooooooooo.',
+  '..osssssso..',
+  '.Tosossoso..',
+  'sTtbbbbbbto.',
+  '.otbbbbbbto.',
+  '.ottbbbbtto.',
+  '.otttttttto.',
+  '.otTTTTTTto.',
+  '..ollllokko.',
+  '.okko.......',
+]
+
 /** Arms up beside the helmet: the carried block sits above the hands. */
 const CARRY_HANDS: readonly Pixel[] = [
   [3, 3, 'T'],
@@ -163,7 +303,7 @@ const CARRY_HANDS: readonly Pixel[] = [
 const PICK_RAISED: readonly Pixel[] = [
   [9, 3, 'p'],
   [10, 3, 'p'],
-  [11, 3, 'p'],
+  [11, 3, 'P'],
   [10, 4, 'w'],
   [10, 5, 'w'],
   [9, 6, 'w'],
@@ -178,7 +318,7 @@ const PICK_SWING: readonly Pixel[] = [
   [10, 7, 'w'],
   [11, 6, 'p'],
   [11, 7, 'p'],
-  [11, 8, 'p'],
+  [11, 8, 'P'],
 ]
 
 /** Pickaxe biting into the block, with a spark. */
@@ -187,18 +327,139 @@ const PICK_IMPACT: readonly Pixel[] = [
   [9, 10, 'w'],
   [10, 11, 'w'],
   [11, 12, 'p'],
-  [11, 13, 'p'],
   [10, 13, 'p'],
+  [11, 13, 'P'],
   [11, 11, 'g'],
+]
+
+/** Builder's hammer cocked back overhead. */
+const HAMMER_RAISED: readonly Pixel[] = [
+  [8, 8, 'w'],
+  [9, 7, 'w'],
+  [9, 6, 'w'],
+  [9, 4, 'm'],
+  [10, 4, 'm'],
+  [11, 4, 'm'],
+  [9, 5, 'm'],
+  [10, 5, 'm'],
+]
+
+/** Builder's hammer swinging forward. */
+const HAMMER_SWING: readonly Pixel[] = [
+  [8, 9, 'w'],
+  [9, 9, 'w'],
+  [10, 9, 'w'],
+  [10, 7, 'm'],
+  [11, 7, 'm'],
+  [10, 8, 'm'],
+  [11, 8, 'm'],
+]
+
+/** Builder's hammer striking straight ahead into the scaffold, with a spark. */
+const HAMMER_STRIKE: readonly Pixel[] = [
+  [8, 10, 'w'],
+  [9, 10, 'w'],
+  [10, 10, 'w'],
+  [10, 9, 'm'],
+  [11, 9, 'm'],
+  [11, 10, 'm'],
+  [10, 11, 'm'],
+  [11, 11, 'm'],
+  [11, 8, 'g'],
+]
+
+const HELMET_STYLE_OVERLAYS: Readonly<
+  Record<DwarfHelmetStyle, readonly Pixel[]>
+> = {
+  dome: [],
+  crested: [
+    [4, 3, 'o'],
+    [5, 3, 'H'],
+    [6, 3, 'H'],
+    [7, 3, 'o'],
+    [5, 4, 'H'],
+    [6, 4, 'H'],
+  ],
+  banded: [
+    [5, 5, 'h'],
+    [6, 5, 'h'],
+    [3, 6, 'h'],
+    [4, 6, 'h'],
+    [5, 6, 'h'],
+    [6, 6, 'h'],
+    [7, 6, 'h'],
+  ],
+}
+
+const BEARD_STYLE_OVERLAYS: Readonly<
+  Record<DwarfBeardStyle, readonly Pixel[]>
+> = {
+  full: [],
+  pointed: [
+    [3, 12, 't'],
+    [4, 12, 't'],
+    [5, 12, 'b'],
+    [6, 12, 'b'],
+    [7, 12, 't'],
+    [8, 12, 't'],
+    [5, 13, 'b'],
+    [6, 13, 'b'],
+  ],
+  forked: [
+    [4, 13, 'b'],
+    [7, 13, 'b'],
+  ],
+}
+
+const LAMP_OVERLAYS: readonly (readonly Pixel[])[] = [
+  [],
+  [[8, 6, 'L']],
+  [
+    [8, 5, 'G'],
+    [8, 6, 'G'],
+    [9, 6, 'L'],
+  ],
+]
+
+const SATCHEL_OVERLAYS: readonly (readonly Pixel[])[] = [
+  [],
+  [
+    [0, 12, 'a'],
+    [0, 13, 'a'],
+    [1, 13, 'A'],
+  ],
+  [
+    [0, 11, 'a'],
+    [0, 12, 'A'],
+    [0, 13, 'a'],
+    [1, 12, 'a'],
+    [1, 13, 'A'],
+  ],
+  [
+    [0, 9, 'A'],
+    [0, 10, 'a'],
+    [0, 11, 'A'],
+    [0, 12, 'a'],
+    [0, 13, 'a'],
+    [0, 14, 'a'],
+    [1, 11, 'A'],
+    [1, 13, 'A'],
+  ],
 ]
 
 const FRAME_ART: Readonly<Record<DwarfPose, readonly SpriteFrame[]>> = {
   idle: [{ art: BODY_IDLE }],
   walk: [{ art: BODY_IDLE }, { art: BODY_PASS }, { art: BODY_SWING }],
+  climb: [{ art: CLIMB_LEFT }, { art: CLIMB_MID }, { art: CLIMB_RIGHT }],
   work: [
     { art: BODY_IDLE, overlay: PICK_RAISED },
     { art: BODY_IDLE, overlay: PICK_SWING },
     { art: BODY_IDLE, overlay: PICK_IMPACT },
+  ],
+  build: [
+    { art: BODY_IDLE, overlay: HAMMER_RAISED },
+    { art: BODY_IDLE, overlay: HAMMER_SWING },
+    { art: BODY_IDLE, overlay: HAMMER_STRIKE },
   ],
   carry: [
     { art: BODY_IDLE, overlay: CARRY_HANDS },
@@ -259,21 +520,22 @@ export function dwarfFrameOffset(slot: number): number {
 
 /**
  * The pose to draw for a dwarf's current task. Moving wins over the task pose
- * so a walking dwarf visibly walks; work and carry frames are for dwarves
- * standing still at their target.
+ * so a walking or climbing dwarf visibly travels; work, build and carry
+ * frames are for dwarves standing still at their target.
  */
 export function dwarfPoseFor(input: {
   taskKind: 'idle' | 'dig' | 'haul' | 'build' | 'anchor'
   carrying: boolean
   moving: boolean
+  climbing?: boolean
 }): DwarfPose {
-  if (input.moving) return input.carrying ? 'carry' : 'walk'
-  if (
-    input.taskKind === 'dig' ||
-    input.taskKind === 'build' ||
-    input.taskKind === 'anchor'
-  ) {
-    return 'work'
+  if (input.moving) {
+    if (input.climbing) return 'climb'
+    return input.carrying ? 'carry' : 'walk'
+  }
+  if (input.taskKind === 'dig') return 'work'
+  if (input.taskKind === 'build' || input.taskKind === 'anchor') {
+    return 'build'
   }
   if (input.carrying) return 'carry'
   return 'idle'
@@ -304,6 +566,44 @@ export function isPoseAnimated(pose: DwarfPose): boolean {
   return POSE_FRAME_COUNTS[pose] > 1
 }
 
+/** Deterministic per-dwarf helmet and beard variety from a dwarf index. */
+export function dwarfVariantFor(index: number): DwarfVariant {
+  const safeIndex = Math.max(0, Math.floor(index))
+  return {
+    helmetStyle: DWARF_HELMET_STYLES[safeIndex % DWARF_HELMET_STYLES.length],
+    beardStyle:
+      DWARF_BEARD_STYLES[
+        (safeIndex + Math.floor(safeIndex / DWARF_HELMET_STYLES.length)) %
+          DWARF_BEARD_STYLES.length
+      ],
+    beardColor:
+      DWARF_BEARD_COLORS[
+        (safeIndex + Math.floor(safeIndex / DWARF_BEARD_COLORS.length)) %
+          DWARF_BEARD_COLORS.length
+      ],
+  }
+}
+
+function clampTier(level: number | undefined, max: number): number {
+  return Math.min(max, Math.max(0, Math.floor(level ?? 0)))
+}
+
+/**
+ * Maps uncapped simulation upgrades into bounded visual tiers so sprite
+ * textures only regenerate when a visual threshold is crossed.
+ */
+export function dwarfUpgradeTiersFor(upgrades: {
+  toolPower?: number
+  satchel?: number
+  prospecting?: number
+}): DwarfUpgradeTiers {
+  return {
+    toolTier: clampTier(upgrades.toolPower, MAX_TOOL_TIER),
+    satchelTier: clampTier(upgrades.satchel, MAX_SATCHEL_TIER),
+    lampTier: clampTier(upgrades.prospecting, MAX_LAMP_TIER),
+  }
+}
+
 type Rgba = [number, number, number, number]
 
 function hexToRgba(hex: string): Rgba {
@@ -311,15 +611,42 @@ function hexToRgba(hex: string): Rgba {
   return [r, g, b, 255]
 }
 
-/** Resolves the art legend to RGBA, with `t`/`T` coming from the dwarf. */
-function paletteFor(bodyColor: string): Readonly<Record<string, Rgba>> {
+/**
+ * Resolves the art legend to RGBA, with `t`/`T` from the dwarf's tunic,
+ * `b` from the beard variant, and `p`/`P` from the pickaxe upgrade tier.
+ */
+function paletteFor(
+  bodyColor: string,
+  variant: DwarfVariant,
+  tiers: DwarfUpgradeTiers,
+): Readonly<Record<string, Rgba>> {
   const palette: Record<string, Rgba> = {}
   for (const [key, hex] of Object.entries(SPRITE_COLORS)) {
     palette[key] = hexToRgba(hex)
   }
   palette.t = hexToRgba(bodyColor)
   palette.T = hexToRgba(darkenHex(bodyColor, 0.72))
+  palette.b = hexToRgba(variant.beardColor)
+  const toolColors = TOOL_TIER_COLORS[tiers.toolTier] ?? TOOL_TIER_COLORS[0]
+  palette.p = hexToRgba(toolColors.head)
+  palette.P = hexToRgba(toolColors.tip)
   return palette
+}
+
+function resolveVariant(variant?: DwarfVariant | number): DwarfVariant {
+  if (typeof variant === 'number') return dwarfVariantFor(variant)
+  return variant ?? DEFAULT_DWARF_VARIANT
+}
+
+function resolveTiers(
+  upgrades?: Partial<DwarfUpgradeTiers>,
+): DwarfUpgradeTiers {
+  if (!upgrades) return DEFAULT_UPGRADE_TIERS
+  return {
+    toolTier: clampTier(upgrades.toolTier, MAX_TOOL_TIER),
+    satchelTier: clampTier(upgrades.satchelTier, MAX_SATCHEL_TIER),
+    lampTier: clampTier(upgrades.lampTier, MAX_LAMP_TIER),
+  }
 }
 
 /** Writes one frame's pixels into the sheet. */
@@ -329,6 +656,8 @@ function paintFrame(
   frame: SpriteFrame,
   indicator: DwarfIndicator,
   palette: Readonly<Record<string, Rgba>>,
+  variant: DwarfVariant,
+  tiers: DwarfUpgradeTiers,
 ): void {
   const originX = slot * DWARF_FRAME_WIDTH
   const overlay = INDICATOR_ART[indicator]
@@ -338,6 +667,23 @@ function paintFrame(
     for (let x = 0; x < DWARF_FRAME_WIDTH; x += 1) {
       const glyph = row[x]
       if (glyph && glyph !== '.') pixels.set(y * DWARF_FRAME_WIDTH + x, glyph)
+    }
+  }
+  for (const [x, y, glyph] of HELMET_STYLE_OVERLAYS[variant.helmetStyle]) {
+    pixels.set(y * DWARF_FRAME_WIDTH + x, glyph)
+  }
+  for (const [x, y, glyph] of BEARD_STYLE_OVERLAYS[variant.beardStyle]) {
+    pixels.set(y * DWARF_FRAME_WIDTH + x, glyph)
+  }
+  for (const [x, y, glyph] of LAMP_OVERLAYS[tiers.lampTier] ?? []) {
+    pixels.set(y * DWARF_FRAME_WIDTH + x, glyph)
+  }
+  // Keep swinging/climbing hands (`s`/`T`) visible if they pass through x=0.
+  for (const [x, y, glyph] of SATCHEL_OVERLAYS[tiers.satchelTier] ?? []) {
+    const key = y * DWARF_FRAME_WIDTH + x
+    const existing = pixels.get(key)
+    if (existing !== 's' && existing !== 'T') {
+      pixels.set(key, glyph)
     }
   }
   for (const [x, y, glyph] of frame.overlay ?? []) {
@@ -361,8 +707,13 @@ function paintFrame(
  * `DataTexture` with `flipY = false`. Transparent texels stay at alpha 0 so
  * the terrain shows through around the silhouette.
  */
-export function createDwarfAtlas(bodyColor: string): Uint8Array {
-  const palette = paletteFor(bodyColor)
+export function createDwarfAtlas(
+  bodyColor: string,
+  options: DwarfSpriteOptions = {},
+): Uint8Array {
+  const variant = resolveVariant(options.variant)
+  const tiers = resolveTiers(options.upgrades)
+  const palette = paletteFor(bodyColor, variant, tiers)
   const data = new Uint8Array(DWARF_ATLAS_WIDTH * DWARF_ATLAS_HEIGHT * 4)
   for (const pose of DWARF_POSES) {
     const frames = FRAME_ART[pose]
@@ -375,6 +726,8 @@ export function createDwarfAtlas(bodyColor: string): Uint8Array {
           art,
           indicator,
           palette,
+          variant,
+          tiers,
         )
       }
     }
