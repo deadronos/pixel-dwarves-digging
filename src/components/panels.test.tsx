@@ -314,10 +314,12 @@ describe('live UI panel components', () => {
     expect(container?.textContent).toContain('EXCAVATION')
     expect(container?.textContent).toContain('COLONY')
     expect(container?.textContent).toContain(`dwarves${STARTER_DWARVES}`)
-    expect(container?.textContent).toContain('STORAGE LOGISTICS')
+    expect(container?.textContent).toContain('THROUGHPUT')
+    expect(container?.textContent).toContain('STORAGE')
     expect(container?.textContent).toContain('DIRECTIVE')
     expect(container?.textContent).toContain('PRESTIGE')
     expect(container?.textContent).toContain('PERMANENT UPGRADES')
+    expect(container?.querySelector('svg.throughput-sparkline')).not.toBeNull()
 
     // Advance simulation tick to ensure re-renders remain stable
     act(() => {
@@ -327,24 +329,43 @@ describe('live UI panel components', () => {
     expect(container?.textContent).toContain('EXCAVATION')
   })
 
-  it('allows switching between Colony and Upgrades tabs in Inspector', () => {
+  it('allows switching between Colony, Logistics, and Upgrades tabs in Inspector', () => {
     act(() => {
       root?.render(<Inspector />)
     })
 
     const tabColony = container?.querySelector<HTMLButtonElement>('#tab-colony')
+    const tabLogistics =
+      container?.querySelector<HTMLButtonElement>('#tab-logistics')
     const tabUpgrades =
       container?.querySelector<HTMLButtonElement>('#tab-upgrades')
     const panelColony =
       container?.querySelector<HTMLDivElement>('#panel-colony')
+    const panelLogistics =
+      container?.querySelector<HTMLDivElement>('#panel-logistics')
     const panelUpgrades =
       container?.querySelector<HTMLDivElement>('#panel-upgrades')
 
-    expect(tabColony).toBeDefined()
-    expect(tabUpgrades).toBeDefined()
+    expect(tabColony).not.toBeNull()
+    expect(tabLogistics).not.toBeNull()
+    expect(tabUpgrades).not.toBeNull()
     expect(tabColony?.getAttribute('aria-selected')).toBe('true')
+    expect(tabLogistics?.getAttribute('aria-selected')).toBe('false')
     expect(tabUpgrades?.getAttribute('aria-selected')).toBe('false')
     expect(panelColony?.hidden).toBe(false)
+    expect(panelLogistics?.hidden).toBe(true)
+    expect(panelUpgrades?.hidden).toBe(true)
+
+    // Switch to Logistics tab
+    act(() => {
+      tabLogistics?.click()
+    })
+
+    expect(tabColony?.getAttribute('aria-selected')).toBe('false')
+    expect(tabLogistics?.getAttribute('aria-selected')).toBe('true')
+    expect(tabUpgrades?.getAttribute('aria-selected')).toBe('false')
+    expect(panelColony?.hidden).toBe(true)
+    expect(panelLogistics?.hidden).toBe(false)
     expect(panelUpgrades?.hidden).toBe(true)
 
     // Switch to Upgrades tab
@@ -353,21 +374,137 @@ describe('live UI panel components', () => {
     })
 
     expect(tabColony?.getAttribute('aria-selected')).toBe('false')
+    expect(tabLogistics?.getAttribute('aria-selected')).toBe('false')
     expect(tabUpgrades?.getAttribute('aria-selected')).toBe('true')
     expect(panelColony?.hidden).toBe(true)
+    expect(panelLogistics?.hidden).toBe(true)
     expect(panelUpgrades?.hidden).toBe(false)
 
-    // Switch back to Colony tab
+    // Keyboard ArrowRight wraps from Upgrades back to Colony
     act(() => {
-      tabColony?.click()
+      tabUpgrades?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      )
     })
 
     expect(tabColony?.getAttribute('aria-selected')).toBe('true')
     expect(panelColony?.hidden).toBe(false)
+    expect(panelLogistics?.hidden).toBe(true)
     expect(panelUpgrades?.hidden).toBe(true)
   })
 
-  it('displays freight ready, backpressure, and disconnected states in Inspector', () => {
+  it('renders throughput sparkline and live rates in Colony tab', () => {
+    const base = useGameStore.getState().simulation
+    act(() => {
+      root?.render(<Inspector />)
+    })
+
+    const panelColony =
+      container?.querySelector<HTMLDivElement>('#panel-colony')
+    expect(panelColony?.textContent).toContain('THROUGHPUT')
+    expect(panelColony?.textContent).toContain('blocks cleared0/min')
+    expect(panelColony?.textContent).toContain('net stone flow0/min')
+    expect(panelColony?.textContent).toContain(
+      'dwarf activity0% active · 100% idle',
+    )
+
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          tick: 60,
+          totalCleared: 6,
+          inventory: { ...base.inventory, stone: base.inventory.stone - 3 },
+          dwarves: base.dwarves.map((dwarf, index) =>
+            index < base.dwarves.length / 2
+              ? { ...dwarf, task: { kind: 'dig', path: [], progress: 1 } }
+              : dwarf,
+          ),
+        },
+      })
+    })
+
+    expect(panelColony?.textContent).toContain('blocks cleared60/min')
+    expect(panelColony?.textContent).toContain('net stone flow-30/min')
+    expect(panelColony?.textContent).toContain('50% active · 50% idle')
+    const sparkline = panelColony?.querySelector('svg.throughput-sparkline')
+    expect(sparkline?.getAttribute('role')).toBe('img')
+    expect(sparkline?.querySelector('polyline.sparkline-line')).not.toBeNull()
+  })
+
+  it('renders storage bars, friendly expansion text, and logistics controls on Logistics tab', () => {
+    act(() => {
+      root?.render(<Inspector />)
+    })
+
+    const tabLogistics =
+      container?.querySelector<HTMLButtonElement>('#tab-logistics')
+    const panelLogistics =
+      container?.querySelector<HTMLDivElement>('#panel-logistics')
+
+    // Initially no logistics automation is active and storage is not tight
+    expect(tabLogistics?.querySelector('.tab-indicator')).toBeNull()
+
+    act(() => {
+      tabLogistics?.click()
+    })
+
+    expect(panelLogistics?.hidden).toBe(false)
+    expect(panelLogistics?.textContent).toContain('Main stockpile')
+    expect(panelLogistics?.textContent).toContain('Colony storage')
+    expect(panelLogistics?.textContent).toContain('occupied')
+    expect(panelLogistics?.textContent).toContain('reserved')
+    expect(panelLogistics?.textContent).toContain('free')
+    expect(
+      panelLogistics?.querySelectorAll('[role="progressbar"]').length,
+    ).toBe(2)
+
+    const primaryExpansion = panelLogistics?.querySelector(
+      '.expansion-status-list',
+    )
+    expect(primaryExpansion?.textContent).toContain('Overflow depot')
+    expect(primaryExpansion?.textContent).toContain('Storage upgrade')
+    expect(primaryExpansion?.textContent).toContain('Frontier outpost')
+    expect(primaryExpansion?.textContent).toContain(
+      'Storage still has plenty of room.',
+    )
+
+    // All 4 logistics controls are reachable and interactive on Logistics tab
+    const shipmentSelect =
+      panelLogistics?.querySelector<HTMLSelectElement>('#shipment-mode')
+    const freightInput = panelLogistics?.querySelector<HTMLInputElement>(
+      'input[name="depot-freight"]',
+    )
+    const workshopInput = panelLogistics?.querySelector<HTMLInputElement>(
+      'input[name="spoil-workshop"]',
+    )
+    const secondCrewInput = panelLogistics?.querySelector<HTMLInputElement>(
+      'input[name="second-mining-crew"]',
+    )
+    expect(shipmentSelect).not.toBeNull()
+    expect(freightInput).not.toBeNull()
+    expect(workshopInput).not.toBeNull()
+    expect(secondCrewInput).not.toBeNull()
+
+    act(() => {
+      if (shipmentSelect) {
+        shipmentSelect.value = 'spoil'
+        shipmentSelect.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      freightInput?.click()
+      workshopInput?.click()
+      secondCrewInput?.click()
+    })
+
+    const state = useGameStore.getState().simulation
+    expect(state.shipments?.mode).toBe('spoil')
+    expect(state.freight?.enabled).toBe(true)
+    expect(state.workshop?.enabled).toBe(true)
+    expect(state.secondCrew).toBe(true)
+    expect(tabLogistics?.querySelector('.tab-indicator')).not.toBeNull()
+  })
+
+  it('displays freight ready, backpressure, and disconnected states in Logistics tab', () => {
     const base = useGameStore.getState().simulation
     const stockpile = base.world.buildings[0]
     const depot = {
@@ -402,7 +539,16 @@ describe('live UI panel components', () => {
       })
       root?.render(<Inspector />)
     })
-    expect(container?.textContent).toContain('10 ready (max 12/batch)')
+
+    const tabLogistics =
+      container?.querySelector<HTMLButtonElement>('#tab-logistics')
+    const panelLogistics =
+      container?.querySelector<HTMLDivElement>('#panel-logistics')
+    act(() => {
+      tabLogistics?.click()
+    })
+    expect(panelLogistics?.hidden).toBe(false)
+    expect(panelLogistics?.textContent).toContain('10 ready (max 12/batch)')
 
     act(() => {
       useGameStore.setState({
@@ -424,7 +570,7 @@ describe('live UI panel components', () => {
       })
       root?.render(<Inspector />)
     })
-    expect(container?.textContent).toContain(
+    expect(panelLogistics?.textContent).toContain(
       'Backpressure: main stockpile full (0 free slots) · 10 queued at depot.',
     )
 
@@ -439,7 +585,7 @@ describe('live UI panel components', () => {
       })
       root?.render(<Inspector />)
     })
-    expect(container?.textContent).toContain(
+    expect(panelLogistics?.textContent).toContain(
       'Route disconnected: waiting for a walking route to the main stockpile.',
     )
   })

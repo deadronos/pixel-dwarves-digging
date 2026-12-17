@@ -62,6 +62,10 @@ test('renders all tabs and modals without unnamed form fields or unexpected cons
 
   expect(await collectFormFieldIssues(page)).toEqual([])
 
+  await page.getByRole('tab', { name: 'LOGISTICS' }).click()
+  await expect(page.locator('#panel-logistics')).toBeVisible()
+  expect(await collectFormFieldIssues(page)).toEqual([])
+
   await page.getByRole('tab', { name: 'UPGRADES' }).click()
   await expect(page.locator('#panel-upgrades')).toBeVisible()
   expect(await collectFormFieldIssues(page)).toEqual([])

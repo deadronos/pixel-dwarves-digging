@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { BLOCK_LABELS } from '../game/content'
+import type { StorageExpansionDiagnostic } from '../game/logistics'
 import { FREIGHT_SETUP_STONE } from '../game/logistics/freight'
 import { SHIPMENT_RESERVES } from '../game/logistics/shipments'
 import {
@@ -11,6 +12,18 @@ import { UPGRADE_COSTS } from '../game/progression'
 import { selectInspectorViewModel } from '../game/selectors'
 import { SIMULATION_TICK_MS, useGameStore } from '../game/state'
 import type { ShipmentMode, UpgradeLevels } from '../game/types'
+import {
+  createThroughputTracker,
+  formatThroughputRate,
+  getThroughputSummary,
+  sampleThroughput,
+  type ThroughputSummary,
+  type ThroughputTracker,
+} from './throughputTracker'
+
+type InspectorTab = 'colony' | 'logistics' | 'upgrades'
+
+const TAB_ORDER: readonly InspectorTab[] = ['colony', 'logistics', 'upgrades']
 
 const FREIGHT_STATUS = {
   off: '',
@@ -36,8 +49,139 @@ const UPGRADE_LABELS: Record<
   prospecting: { label: 'Better prospecting', detail: 'sharper mineral odds' },
 }
 
+const EXPANSION_KIND_LABELS: Record<
+  StorageExpansionDiagnostic['kind'],
+  string
+> = {
+  depot: 'Overflow depot',
+  'storage-upgrade': 'Storage upgrade',
+  outpost: 'Frontier outpost',
+}
+
+const EXPANSION_REASON_MESSAGES: Record<
+  StorageExpansionDiagnostic['reason'],
+  string
+> = {
+  available: 'Ready to build when a builder is free.',
+  'capacity-not-low': 'Storage still has plenty of room.',
+  'depot-limit': 'Depot cap reached for current build policy.',
+  'pending-order': 'Construction already queued.',
+  'existing-outpost': 'Already built or queued.',
+  'policy-disabled': 'Paused by Conserve build policy.',
+  'insufficient-stone': 'Waiting for spare stone.',
+  'no-storage': 'No eligible storage building yet.',
+  'max-level': 'All storage at maximum level.',
+  'no-placement': 'No clear ground site available yet.',
+  'no-builder-route': 'Waiting for a walkable builder route.',
+  'blocked-state': 'Paused while colony resolves a safety block.',
+}
+
+const EXPANSION_KIND_OVERRIDES: Partial<
+  Record<
+    StorageExpansionDiagnostic['kind'],
+    Partial<Record<StorageExpansionDiagnostic['reason'], string>>
+  >
+> = {
+  depot: {
+    available: 'Ready to place a frontier depot.',
+  },
+  'storage-upgrade': {
+    available: 'Ready to expand storage capacity.',
+  },
+  outpost: {
+    available: 'Ready to build a deep outpost.',
+    'no-placement': 'Waiting for deeper open ground.',
+  },
+}
+
+function formatExpansionStatus(candidate: StorageExpansionDiagnostic): string {
+  return (
+    EXPANSION_KIND_OVERRIDES[candidate.kind]?.[candidate.reason] ??
+    EXPANSION_REASON_MESSAGES[candidate.reason]
+  )
+}
+
+function ThroughputSparkline({ summary }: { summary: ThroughputSummary }) {
+  const { sparklinePoints, blocksPerMin, peakBlocksPerMin } = summary
+  const width = 240
+  const height = 44
+  const padX = 2
+  const topY = 5
+  const bottomY = 39
+  const plotHeight = bottomY - topY
+
+  let polylinePoints = ''
+  let areaPoints = ''
+  let latestPoint: { x: number; y: number } | null = null
+
+  if (sparklinePoints.length === 1) {
+    const y = Number((bottomY - sparklinePoints[0] * plotHeight).toFixed(1))
+    polylinePoints = `${padX},${y} ${width - padX},${y}`
+    areaPoints = `${padX},${bottomY} ${polylinePoints} ${width - padX},${bottomY}`
+    latestPoint = { x: width - padX, y }
+  } else if (sparklinePoints.length >= 2) {
+    const coords = sparklinePoints.map((value, index) => {
+      const x = Number(
+        (
+          padX +
+          (index / (sparklinePoints.length - 1)) * (width - padX * 2)
+        ).toFixed(1),
+      )
+      const y = Number((bottomY - value * plotHeight).toFixed(1))
+      return { x, y }
+    })
+    polylinePoints = coords.map((point) => `${point.x},${point.y}`).join(' ')
+    areaPoints = `${coords[0].x},${bottomY} ${polylinePoints} ${coords[coords.length - 1].x},${bottomY}`
+    latestPoint = coords[coords.length - 1]
+  }
+
+  const ariaLabel = `60-second excavation throughput sparkline: ${formatThroughputRate(blocksPerMin)} average, ${formatThroughputRate(peakBlocksPerMin)} peak`
+
+  return (
+    <svg
+      className="throughput-sparkline"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={ariaLabel}
+    >
+      <line
+        className="sparkline-guide"
+        x1={padX}
+        y1={Math.round((topY + bottomY) / 2)}
+        x2={width - padX}
+        y2={Math.round((topY + bottomY) / 2)}
+      />
+      <line
+        className="sparkline-baseline"
+        x1={padX}
+        y1={bottomY}
+        x2={width - padX}
+        y2={bottomY}
+      />
+      {areaPoints ? (
+        <polygon className="sparkline-area" points={areaPoints} />
+      ) : null}
+      {polylinePoints ? (
+        <polyline className="sparkline-line" points={polylinePoints} />
+      ) : null}
+      {latestPoint ? (
+        <circle
+          className="sparkline-dot"
+          cx={latestPoint.x}
+          cy={latestPoint.y}
+          r={2.5}
+        />
+      ) : null}
+    </svg>
+  )
+}
+
 export default function Inspector() {
-  const [activeTab, setActiveTab] = useState<'colony' | 'upgrades'>('colony')
+  const [activeTab, setActiveTab] = useState<InspectorTab>('colony')
+  const tabRefs = useRef<
+    Partial<Record<InspectorTab, HTMLButtonElement | null>>
+  >({})
   const prestige = useGameStore((state) => state.prestige)
   const buyUpgrade = useGameStore((state) => state.buyUpgrade)
   const setShipmentMode = useGameStore((state) => state.setShipmentMode)
@@ -45,7 +189,44 @@ export default function Inspector() {
   const setWorkshopEnabled = useGameStore((state) => state.setWorkshopEnabled)
   const setSecondCrew = useGameStore((state) => state.setSecondCrew)
   const inspector = useGameStore(selectInspectorViewModel)
-  const { freight, workshop, secondCrew } = inspector
+
+  const [tracker, setTracker] = useState<ThroughputTracker>(() =>
+    createThroughputTracker({
+      runNumber: inspector.runNumber,
+      seed: inspector.seed,
+      tick: inspector.tick,
+      totalCleared: inspector.totalCleared,
+      stone: inspector.stoneStored,
+      activeDwarves: inspector.dwarfCounts.onTask,
+      totalDwarves: inspector.dwarfCounts.total,
+    }),
+  )
+
+  useEffect(() => {
+    setTracker((previous) =>
+      sampleThroughput(previous, {
+        runNumber: inspector.runNumber,
+        seed: inspector.seed,
+        tick: inspector.tick,
+        totalCleared: inspector.totalCleared,
+        stone: inspector.stoneStored,
+        activeDwarves: inspector.dwarfCounts.onTask,
+        totalDwarves: inspector.dwarfCounts.total,
+      }),
+    )
+  }, [
+    inspector.runNumber,
+    inspector.seed,
+    inspector.tick,
+    inspector.totalCleared,
+    inspector.stoneStored,
+    inspector.dwarfCounts.onTask,
+    inspector.dwarfCounts.total,
+  ])
+
+  const throughput = getThroughputSummary(tracker)
+  const { freight, workshop, secondCrew, mainStockpile, storageDiagnostics } =
+    inspector
   const { mode, shipped, ready, hasStockpile, ticksUntilDispatch, completed } =
     inspector.shipments
   const nextShipmentSeconds = Math.ceil(
@@ -61,9 +242,67 @@ export default function Inspector() {
     (WORKSHOP_INTERVAL_TICKS * SIMULATION_TICK_MS) / 1_000,
   )
 
+  const mainFillPercent =
+    mainStockpile.capacity > 0
+      ? Math.min(
+          100,
+          Math.round((mainStockpile.stored / mainStockpile.capacity) * 100),
+        )
+      : 0
+  const colonyTotal = storageDiagnostics.totalCapacity
+  const colonyOccupiedPercent =
+    colonyTotal > 0
+      ? Math.min(
+          100,
+          Math.round((storageDiagnostics.occupiedCapacity / colonyTotal) * 100),
+        )
+      : 0
+  const colonyReservedPercent =
+    colonyTotal > 0
+      ? Math.min(
+          100 - colonyOccupiedPercent,
+          Math.round((storageDiagnostics.reservedCapacity / colonyTotal) * 100),
+        )
+      : 0
+
+  const storageTight =
+    (colonyTotal > 0 &&
+      storageDiagnostics.availableCapacity / colonyTotal <= 0.15) ||
+    (mainStockpile.capacity > 0 && mainFillPercent >= 85)
+  const logisticsActive =
+    mode !== 'off' || freight.status !== 'off' || workshop.enabled || secondCrew
+  const showLogisticsBadge = logisticsActive || storageTight
+
   const canAffordAnyUpgrade = (
     Object.keys(UPGRADE_LABELS) as Array<keyof UpgradeLevels>
   ).some((upgrade) => inspector.prestige.currency >= UPGRADE_COSTS[upgrade])
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = TAB_ORDER.indexOf(activeTab)
+    let nextIndex = currentIndex
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % TAB_ORDER.length
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = TAB_ORDER.length - 1
+    } else {
+      return
+    }
+    event.preventDefault()
+    const nextTab = TAB_ORDER[nextIndex]
+    setActiveTab(nextTab)
+    tabRefs.current[nextTab]?.focus()
+  }
+
+  const stoneFlowClass =
+    throughput.stonePerMin > 0.05
+      ? 'throughput-positive'
+      : throughput.stonePerMin < -0.05
+        ? 'throughput-negative'
+        : undefined
 
   return (
     <aside className="inspector">
@@ -85,8 +324,12 @@ export default function Inspector() {
         className="inspector-tabs"
         role="tablist"
         aria-label="Inspector views"
+        onKeyDown={handleTabKeyDown}
       >
         <button
+          ref={(element) => {
+            tabRefs.current.colony = element
+          }}
           type="button"
           role="tab"
           id="tab-colony"
@@ -100,6 +343,40 @@ export default function Inspector() {
           COLONY
         </button>
         <button
+          ref={(element) => {
+            tabRefs.current.logistics = element
+          }}
+          type="button"
+          role="tab"
+          id="tab-logistics"
+          aria-selected={activeTab === 'logistics'}
+          aria-controls="panel-logistics"
+          className={
+            activeTab === 'logistics' ? 'inspector-tab active' : 'inspector-tab'
+          }
+          onClick={() => setActiveTab('logistics')}
+        >
+          LOGISTICS
+          {showLogisticsBadge ? (
+            <span
+              className={
+                storageTight ? 'tab-indicator is-alert' : 'tab-indicator'
+              }
+              title={
+                storageTight
+                  ? 'Storage nearly full'
+                  : 'Logistics automation active'
+              }
+              aria-hidden="true"
+            >
+              ●
+            </span>
+          ) : null}
+        </button>
+        <button
+          ref={(element) => {
+            tabRefs.current.upgrades = element
+          }}
           type="button"
           role="tab"
           id="tab-upgrades"
@@ -149,17 +426,6 @@ export default function Inspector() {
               <dd>{inspector.discoveredRelics}</dd>
             </div>
             <div>
-              <dt>main storage</dt>
-              <dd>
-                {inspector.mainStockpile.stored.toLocaleString()} /{' '}
-                {inspector.mainStockpile.capacity.toLocaleString()}
-              </dd>
-            </div>
-            <div>
-              <dt>free capacity</dt>
-              <dd>{inspector.storageDiagnostics.availableCapacity}</dd>
-            </div>
-            <div>
               <dt>outposts</dt>
               <dd>{inspector.buildingCounts.outposts}</dd>
             </div>
@@ -190,21 +456,156 @@ export default function Inspector() {
           </dl>
         </div>
 
+        <div className="inspector-section throughput-section">
+          <div className="throughput-header">
+            <span className="section-kicker">THROUGHPUT</span>
+            <span className="throughput-window">60s at 1×</span>
+          </div>
+          <ThroughputSparkline summary={throughput} />
+          <dl className="stat-list throughput-stats">
+            <div>
+              <dt>blocks cleared</dt>
+              <dd>{formatThroughputRate(throughput.blocksPerMin)}</dd>
+            </div>
+            <div>
+              <dt>net stone flow</dt>
+              <dd className={stoneFlowClass}>
+                {formatThroughputRate(throughput.stonePerMin, true)}
+              </dd>
+            </div>
+            <div>
+              <dt>dwarf activity</dt>
+              <dd>
+                {throughput.activePercent}% active · {throughput.idlePercent}%
+                idle
+              </dd>
+            </div>
+          </dl>
+        </div>
+
         <div className="inspector-section">
-          <span className="section-kicker">STORAGE LOGISTICS</span>
-          <p className="directive">
-            {inspector.storageDiagnostics.occupiedCapacity.toLocaleString()} /{' '}
-            {inspector.storageDiagnostics.totalCapacity.toLocaleString()}{' '}
-            occupied · {inspector.storageDiagnostics.reservedCapacity} reserved
+          <span className="section-kicker">DIRECTIVE</span>
+          <p className="directive">{inspector.directiveSummary}</p>
+          <p className="muted-copy">
+            The colony selects reachable work from this policy. Terrain decides
+            the cost.
           </p>
-          <ul className="muted-copy">
-            {inspector.storageDiagnostics.expansion.map((candidate) => (
+        </div>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-logistics"
+        aria-labelledby="tab-logistics"
+        hidden={activeTab !== 'logistics'}
+      >
+        <div className="inspector-section">
+          <span className="section-kicker">STORAGE</span>
+
+          <div className="storage-meter">
+            <div className="storage-meter-header">
+              <span>Main stockpile</span>
+              <strong>
+                {mainStockpile.stored.toLocaleString()} /{' '}
+                {mainStockpile.capacity.toLocaleString()} ({mainFillPercent}%)
+              </strong>
+            </div>
+            <div
+              className="storage-bar-track"
+              role="progressbar"
+              aria-label="Main stockpile usage"
+              aria-valuenow={mainStockpile.stored}
+              aria-valuemin={0}
+              aria-valuemax={mainStockpile.capacity}
+            >
+              <span
+                className={
+                  mainFillPercent >= 85
+                    ? 'storage-bar-fill is-tight'
+                    : 'storage-bar-fill'
+                }
+                style={{ width: `${mainFillPercent}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="storage-meter">
+            <div className="storage-meter-header">
+              <span>Colony storage</span>
+              <strong>
+                {storageDiagnostics.occupiedCapacity.toLocaleString()} /{' '}
+                {colonyTotal.toLocaleString()} ({colonyOccupiedPercent}%)
+              </strong>
+            </div>
+            <div
+              className="storage-bar-track"
+              role="progressbar"
+              aria-label="Colony storage usage"
+              aria-valuenow={storageDiagnostics.occupiedCapacity}
+              aria-valuemin={0}
+              aria-valuemax={colonyTotal}
+            >
+              <span
+                className={
+                  storageTight
+                    ? 'storage-bar-fill is-tight'
+                    : 'storage-bar-fill'
+                }
+                style={{ width: `${colonyOccupiedPercent}%` }}
+              />
+              {colonyReservedPercent > 0 ? (
+                <span
+                  className="storage-bar-reserved"
+                  style={{ width: `${colonyReservedPercent}%` }}
+                  title={`${storageDiagnostics.reservedCapacity} reserved by haulers`}
+                />
+              ) : null}
+            </div>
+            <p className="storage-breakdown">
+              <span>
+                {storageDiagnostics.occupiedCapacity.toLocaleString()} occupied
+              </span>
+              <span>
+                {storageDiagnostics.reservedCapacity.toLocaleString()} reserved
+              </span>
+              <span>
+                {storageDiagnostics.availableCapacity.toLocaleString()} free
+              </span>
+            </p>
+          </div>
+
+          <ul className="expansion-status-list">
+            {storageDiagnostics.expansion.map((candidate) => (
               <li key={candidate.kind}>
-                {candidate.kind.replace('-', ' ')}:{' '}
-                {candidate.reason.replaceAll('-', ' ')}
+                <span className="expansion-kind">
+                  {EXPANSION_KIND_LABELS[candidate.kind]}
+                </span>
+                <span className="expansion-copy">
+                  {formatExpansionStatus(candidate)}
+                </span>
               </li>
             ))}
           </ul>
+
+          <details className="diagnostics-details">
+            <summary>Expansion details</summary>
+            <p className="muted-copy">
+              {storageDiagnostics.completedDepots} /{' '}
+              {storageDiagnostics.depotLimit} depots ·{' '}
+              {storageDiagnostics.stateAvailableCapacity.toLocaleString()}{' '}
+              unreserved free slots
+            </p>
+            <ul className="muted-copy diagnostics-raw-list">
+              {storageDiagnostics.expansion.map((candidate) => (
+                <li key={candidate.kind}>
+                  {candidate.kind}: {candidate.reason}
+                  {candidate.candidate
+                    ? ` (${candidate.candidate.x}, ${candidate.candidate.y})`
+                    : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
 
         <div className="inspector-section">
@@ -334,15 +735,6 @@ export default function Inspector() {
               Idle miners prefer a second safe face with a comparable haul.
             </p>
           )}
-        </div>
-
-        <div className="inspector-section">
-          <span className="section-kicker">DIRECTIVE</span>
-          <p className="directive">{inspector.directiveSummary}</p>
-          <p className="muted-copy">
-            The colony selects reachable work from this policy. Terrain decides
-            the cost.
-          </p>
         </div>
       </div>
 
