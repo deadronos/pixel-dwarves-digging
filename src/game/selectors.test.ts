@@ -328,6 +328,8 @@ describe('prestige selectors', () => {
       currency: 42,
       canFullClear: false,
       canRelicReset: false,
+      fullClearReward: 25,
+      relicReward: 15,
     })
   })
 })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../game/state'
+import { KEYBOARD_SHORTCUTS } from './keyboardShortcuts'
 import { sharedSoundEngine } from './soundEngine'
 import { useSoundStore } from './soundPreferences'
 
@@ -235,6 +236,23 @@ export default function SettingsModal({
           <p className="setting-description">
             Zero-asset synthesized pickaxe, crumble, and workshop cues. Off by
             default.
+          </p>
+        </section>
+
+        <section className="modal-section">
+          <h3 className="modal-section-title">KEYBOARD SHORTCUTS</h3>
+          <dl className="shortcut-list">
+            {KEYBOARD_SHORTCUTS.map((shortcut) => (
+              <div className="shortcut-item" key={shortcut.keys}>
+                <dt>
+                  <kbd className="shortcut-kbd">{shortcut.keys}</kbd>
+                </dt>
+                <dd>{shortcut.description}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="setting-description">
+            Ignored while typing in inputs, changing menus, or viewing a dialog.
           </p>
         </section>
 

@@ -37,6 +37,7 @@ export type ThroughputTracker = {
   lastStone: number
   latestActiveDwarves: number
   latestTotalDwarves: number
+  runPeakBlocksPerMin: number
   buckets: readonly ThroughputBucket[]
 }
 
@@ -47,6 +48,7 @@ export type ThroughputSummary = {
   idlePercent: number
   sampleTicks: number
   peakBlocksPerMin: number
+  runPeakBlocksPerMin: number
   sparklinePoints: readonly number[]
   bucketRates: readonly number[]
 }
@@ -70,6 +72,7 @@ export function createThroughputTracker(
     lastStone: sample.stone,
     latestActiveDwarves: sample.activeDwarves,
     latestTotalDwarves: sample.totalDwarves,
+    runPeakBlocksPerMin: 0,
     buckets: [],
   }
 }
@@ -156,6 +159,17 @@ export function sampleThroughput(
     cursor = segmentEnd
   }
 
+  let runPeakBlocksPerMin = tracker.runPeakBlocksPerMin
+  for (const bucket of nextBuckets) {
+    if (bucket.ticksSpan >= THROUGHPUT_BUCKET_TICKS) {
+      const bucketRate =
+        (bucket.clearedDelta / bucket.ticksSpan) * TICKS_PER_MINUTE
+      if (bucketRate > runPeakBlocksPerMin) {
+        runPeakBlocksPerMin = bucketRate
+      }
+    }
+  }
+
   const boundedBuckets =
     nextBuckets.length > THROUGHPUT_BUCKET_COUNT
       ? nextBuckets.slice(nextBuckets.length - THROUGHPUT_BUCKET_COUNT)
@@ -169,6 +183,7 @@ export function sampleThroughput(
     lastStone: sample.stone,
     latestActiveDwarves: sample.activeDwarves,
     latestTotalDwarves: sample.totalDwarves,
+    runPeakBlocksPerMin,
     buckets: boundedBuckets,
   }
 }
@@ -229,6 +244,10 @@ export function getThroughputSummary(
   )
   const peakBlocksPerMin =
     bucketRates.length > 0 ? Math.max(...bucketRates, 0) : 0
+  const runPeakBlocksPerMin =
+    tracker.runPeakBlocksPerMin > 0
+      ? Math.max(tracker.runPeakBlocksPerMin, peakBlocksPerMin)
+      : peakBlocksPerMin
   const sparklinePoints =
     peakBlocksPerMin > 0
       ? bucketRates.map((rate) =>
@@ -243,6 +262,7 @@ export function getThroughputSummary(
     idlePercent,
     sampleTicks,
     peakBlocksPerMin,
+    runPeakBlocksPerMin,
     sparklinePoints,
     bucketRates,
   }

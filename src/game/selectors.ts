@@ -13,7 +13,7 @@ import {
 import { getFreightStatus } from './logistics/freight'
 import { getShipmentStatus } from './logistics/shipments'
 import { getWorkshopStatus } from './logistics/workshop'
-import { canPrestige } from './progression'
+import { canPrestige, prestigeReward } from './progression'
 import type { GameStore } from './state'
 import type {
   AccessRequest,
@@ -74,6 +74,8 @@ export type PrestigeSummary = {
   currency: number
   canFullClear: boolean
   canRelicReset: boolean
+  fullClearReward: number
+  relicReward: number
 }
 
 export type HudViewModel = {
@@ -247,6 +249,8 @@ export function getPrestigeSummary(
     currency: simulation.prestigeCurrency,
     canFullClear: canPrestige(simulation, 'full-clear'),
     canRelicReset: canPrestige(simulation, 'relic'),
+    fullClearReward: prestigeReward(simulation, 'full-clear'),
+    relicReward: prestigeReward(simulation, 'relic'),
   }
 }
 

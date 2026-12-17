@@ -825,4 +825,201 @@ describe('live UI panel components', () => {
     root = null
     expect(engine.dispose).toHaveBeenCalledTimes(1)
   })
+
+  it('documents all keyboard shortcuts in SettingsModal', () => {
+    act(() => {
+      root?.render(<SettingsModal isOpen onClose={() => {}} />)
+    })
+
+    expect(container?.textContent).toContain('KEYBOARD SHORTCUTS')
+    expect(container?.textContent).toContain('Space')
+    expect(container?.textContent).toContain('Pause / resume simulation')
+    expect(container?.textContent).toContain('1 / 2 / 3')
+    expect(container?.textContent).toContain('Set speed to 1× / 2× / 4×')
+    expect(container?.textContent).toContain('F')
+    expect(container?.textContent).toContain('Fit world in view')
+    expect(container?.textContent).toContain('R')
+    expect(container?.textContent).toContain('Recenter on colony activity')
+    expect(container?.textContent).toContain('+ / −')
+    expect(container?.textContent).toContain('Zoom in / out')
+    expect(container?.textContent).toContain('[ / ]')
+    expect(container?.textContent).toContain('Cycle selected dwarf')
+  })
+
+  it('opens PrestigeSummaryModal on full clear, preserves run on cancel, and resets on confirm', () => {
+    const base = useGameStore.getState().simulation
+    act(() => {
+      root?.render(<Inspector />)
+    })
+
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          tick: 650,
+          totalCleared: 320,
+          completed: true,
+          discoveredRelics: 2,
+          prestigeCurrency: 10,
+        },
+      })
+    })
+
+    // Switch to Upgrades tab
+    const tabUpgrades =
+      container?.querySelector<HTMLButtonElement>('#tab-upgrades')
+    act(() => {
+      tabUpgrades?.click()
+    })
+
+    const fullClearBtn = Array.from(
+      container?.querySelectorAll<HTMLButtonElement>(
+        '.prestige-actions button',
+      ) ?? [],
+    ).find((button) => button.textContent === 'full clear')
+    expect(fullClearBtn).toBeDefined()
+    expect(fullClearBtn?.disabled).toBe(false)
+
+    fullClearBtn?.focus()
+    expect(document.activeElement).toBe(fullClearBtn)
+
+    // Clicking full clear opens the summary modal without immediately resetting the run
+    act(() => {
+      fullClearBtn?.click()
+    })
+
+    expect(useGameStore.getState().simulation.world.runNumber).toBe(1)
+    const dialog =
+      container?.querySelector<HTMLDialogElement>('.prestige-modal')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.hasAttribute('open')).toBe(true)
+    expect(dialog?.textContent).toContain('PRESTIGE RUN SUMMARY')
+    expect(dialog?.textContent).toContain('Full Clear')
+    expect(dialog?.textContent).toContain('RUN 01')
+    expect(dialog?.textContent).toContain('panel-test-seed')
+    expect(dialog?.textContent).toContain('1m 05s')
+    expect(dialog?.textContent).toContain('320 (')
+    expect(dialog?.textContent).toContain('peak blocks/min295/min')
+    expect(dialog?.textContent).toContain('relics discovered2')
+    // full-clear reward: 25 + floor(320 / 100) = 28 -> new total 10 + 28 = 38
+    expect(dialog?.textContent).toContain('+28 ◈')
+    expect(dialog?.textContent).toContain('38 ◈')
+
+    // Canceling closes the modal, keeps the run intact, and restores focus
+    const cancelBtn = Array.from(
+      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).find((button) => button.textContent === 'Cancel')
+    expect(cancelBtn).toBeDefined()
+
+    act(() => {
+      cancelBtn?.click()
+    })
+
+    expect(dialog?.hasAttribute('open')).toBe(false)
+    expect(useGameStore.getState().simulation.world.runNumber).toBe(1)
+    expect(useGameStore.getState().simulation.prestigeCurrency).toBe(10)
+    expect(document.activeElement).toBe(fullClearBtn)
+
+    // Reopen and confirm prestige
+    act(() => {
+      fullClearBtn?.click()
+    })
+    expect(dialog?.hasAttribute('open')).toBe(true)
+
+    const confirmBtn = Array.from(
+      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).find((button) => button.textContent === 'Confirm Prestige')
+    expect(confirmBtn).toBeDefined()
+
+    act(() => {
+      confirmBtn?.click()
+    })
+
+    expect(dialog?.hasAttribute('open')).toBe(false)
+    const nextState = useGameStore.getState().simulation
+    expect(nextState.world.runNumber).toBe(2)
+    expect(nextState.tick).toBe(0)
+    expect(nextState.totalCleared).toBe(0)
+    expect(nextState.prestigeCurrency).toBe(38)
+  })
+
+  it('opens PrestigeSummaryModal for relic reset and dismisses cleanly on Escape or backdrop click', () => {
+    const base = useGameStore.getState().simulation
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          tick: 120,
+          totalCleared: 50,
+          completed: false,
+          discoveredRelics: 1,
+          prestigeCurrency: 5,
+        },
+      })
+      root?.render(<Inspector />)
+    })
+
+    const tabUpgrades =
+      container?.querySelector<HTMLButtonElement>('#tab-upgrades')
+    act(() => {
+      tabUpgrades?.click()
+    })
+
+    const relicResetBtn = Array.from(
+      container?.querySelectorAll<HTMLButtonElement>(
+        '.prestige-actions button',
+      ) ?? [],
+    ).find((button) => button.textContent === 'relic reset')
+    expect(relicResetBtn).toBeDefined()
+    expect(relicResetBtn?.disabled).toBe(false)
+
+    act(() => {
+      relicResetBtn?.click()
+    })
+
+    const dialog =
+      container?.querySelector<HTMLDialogElement>('.prestige-modal')
+    expect(dialog?.hasAttribute('open')).toBe(true)
+    expect(dialog?.textContent).toContain('Relic Reset')
+    expect(dialog?.textContent).toContain('12s')
+    expect(dialog?.textContent).toContain('+15 ◈')
+    expect(dialog?.textContent).toContain('20 ◈')
+
+    // Escape closes without resetting
+    act(() => {
+      dialog?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(dialog?.hasAttribute('open')).toBe(false)
+    expect(useGameStore.getState().simulation.world.runNumber).toBe(1)
+
+    // Backdrop click closes without resetting
+    act(() => {
+      relicResetBtn?.click()
+    })
+    expect(dialog?.hasAttribute('open')).toBe(true)
+
+    act(() => {
+      dialog?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(dialog?.hasAttribute('open')).toBe(false)
+    expect(useGameStore.getState().simulation.world.runNumber).toBe(1)
+
+    // Confirming triggers relic reset
+    act(() => {
+      relicResetBtn?.click()
+    })
+    const confirmBtn = Array.from(
+      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).find((button) => button.textContent === 'Confirm Prestige')
+
+    act(() => {
+      confirmBtn?.click()
+    })
+
+    const nextState = useGameStore.getState().simulation
+    expect(nextState.world.runNumber).toBe(2)
+    expect(nextState.prestigeCurrency).toBe(20)
+  })
 })
