@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { MOUSE, TOUCH } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import type { SimulationEvent } from '../game/events'
 import type {
   ConstructionOrder,
   DwarfState,
@@ -26,6 +27,7 @@ import {
   type Viewport,
 } from './cameraTracking'
 import DwarfLayer from './DwarfLayer'
+import FxLayer from './FxLayer'
 import MiningLayer from './MiningLayer'
 import TerrainLayer from './TerrainLayer'
 
@@ -36,6 +38,7 @@ type WorldCanvasProps = {
   dwarves: DwarfState[]
   constructionOrders: ConstructionOrder[]
   upgrades: UpgradeLevels
+  lastEvents: readonly SimulationEvent[]
   speed: number
   paused: boolean
   dynamicCameraEnabled: boolean
@@ -53,6 +56,7 @@ function WorldScene({
   dwarves,
   constructionOrders,
   upgrades,
+  lastEvents,
   speed,
   paused,
   dynamicCameraEnabled,
@@ -260,6 +264,12 @@ function WorldScene({
           dwarves={dwarves}
           upgrades={upgrades}
           speed={speed}
+          paused={paused}
+        />
+        <FxLayer
+          events={lastEvents}
+          worldSeed={world.seed}
+          worldRunNumber={world.runNumber}
           paused={paused}
         />
       </group>
