@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BLOCK_ID_LIST, blockToId, getBlock } from './blocks'
 import {
+  BEDROCK_DEPTH,
+  BIOME_DEFINITIONS,
   BIOME_IDS,
   MINEABLE_BLOCKS,
   MINERAL_BLOCKS,
@@ -15,6 +17,51 @@ import {
 } from './generation'
 import { findReachableExposedSolids } from './pathfinding'
 import { createInitialSimulation } from './state'
+import type { BlockType, World } from './types'
+
+function collectConnectedComponents(
+  world: World,
+  target: BlockType,
+): number[][] {
+  const visited = new Uint8Array(world.width * world.height)
+  const targetId = blockToId(target)
+  const components: number[][] = []
+  const offsets = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const
+
+  for (let y = 0; y < world.height; y += 1) {
+    for (let x = 0; x < world.width; x += 1) {
+      const startIndex = y * world.width + x
+      if (visited[startIndex] || world.cells[startIndex] !== targetId) continue
+
+      const queue = [startIndex]
+      visited[startIndex] = 1
+      for (let head = 0; head < queue.length; head += 1) {
+        const current = queue[head]
+        const cx = current % world.width
+        const cy = Math.floor(current / world.width)
+        for (const [dx, dy] of offsets) {
+          const nx = cx + dx
+          const ny = cy + dy
+          if (nx < 0 || nx >= world.width || ny < 0 || ny >= world.height) {
+            continue
+          }
+          const next = ny * world.width + nx
+          if (visited[next] || world.cells[next] !== targetId) continue
+          visited[next] = 1
+          queue.push(next)
+        }
+      }
+      components.push(queue)
+    }
+  }
+
+  return components
+}
 
 describe('generateWorld', () => {
   it('generates identical terrain for the same seed and run', () => {
@@ -166,5 +213,111 @@ describe('generateWorld', () => {
         `${seed} should clear starter work`,
       ).toBeGreaterThan(7)
     }
+  })
+
+  it('deterministically generates identical terrain across prospecting levels', () => {
+    const first = generateWorld('det-prospect', 3, 5)
+    const second = generateWorld('det-prospect', 3, 5)
+    const baseline = generateWorld('det-prospect', 3, 0)
+
+    expect(second).toEqual(first)
+    expect(first.surfaceHeights).toEqual(baseline.surfaceHeights)
+    expect(first.biomes).toEqual(baseline.biomes)
+  })
+
+  it('clusters coal, iron, and crystal into 3-8 cell veins and relics into 1-3 cell pockets', () => {
+    for (const seed of ['veins-a', 'veins-b', 'veins-c']) {
+      const world = generateWorld(seed, 1, 2)
+
+      for (const mineral of ['coal', 'iron', 'crystal'] as const) {
+        const veins = collectConnectedComponents(world, mineral)
+        expect(veins.length).toBeGreaterThan(0)
+        for (const vein of veins) {
+          expect(vein.length).toBeGreaterThanOrEqual(3)
+          expect(vein.length).toBeLessThanOrEqual(8)
+        }
+      }
+
+      const relicPockets = collectConnectedComponents(world, 'relic')
+      expect(relicPockets.length).toBeGreaterThan(0)
+      for (const pocket of relicPockets) {
+        expect(pocket.length).toBeGreaterThanOrEqual(1)
+        expect(pocket.length).toBeLessThanOrEqual(3)
+      }
+    }
+  })
+
+  it('scales mineral and relic counts monotonically with prospecting', () => {
+    const level0 = generateWorld('prospect-scale', 1, 0)
+    const level1 = generateWorld('prospect-scale', 1, 1)
+    const level4 = generateWorld('prospect-scale', 1, 4)
+
+    expect(countMinerals(level1)).toBeGreaterThan(countMinerals(level0))
+    expect(countMinerals(level4)).toBeGreaterThan(countMinerals(level1))
+
+    const relics = (world: World) =>
+      world.cells.filter((id) => id === blockToId('relic')).length
+    expect(relics(level1)).toBeGreaterThan(relics(level0))
+    expect(relics(level4)).toBeGreaterThan(relics(level1))
+  })
+
+  it('restricts relics to deeper strata and keeps minerals out of shallow/bedrock/air layers', () => {
+    const relicId = blockToId('relic')
+    const bedrockId = blockToId('bedrock')
+    for (const prospecting of [0, 4]) {
+      const world = generateWorld('depth-bounds', 2, prospecting)
+
+      for (let y = 0; y < world.height; y += 1) {
+        for (let x = 0; x < world.width; x += 1) {
+          const blockId = world.cells[y * world.width + x]
+          const block = BLOCK_ID_LIST[blockId]
+          const surface = world.surfaceHeights[x]
+          const depth = surface - y
+
+          if (y < BEDROCK_DEPTH) {
+            expect(blockId).toBe(bedrockId)
+          }
+          if (blockId === relicId) {
+            expect(y).toBeGreaterThanOrEqual(BEDROCK_DEPTH)
+            expect(y).toBeLessThanOrEqual(36)
+            expect(depth).toBeGreaterThanOrEqual(20)
+          }
+          if (MINERAL_BLOCKS.has(block)) {
+            expect(y).toBeGreaterThanOrEqual(BEDROCK_DEPTH)
+            expect(depth).toBeGreaterThanOrEqual(10)
+          }
+        }
+      }
+    }
+  })
+
+  it('softens biome boundaries with per-row wobble while keeping surface biome identity valid', () => {
+    const world = generateWorld('wobble-biomes', 1)
+
+    for (let x = 0; x < world.width; x += 1) {
+      if (
+        x >= world.start.x - 2 &&
+        x <= world.start.x + 2 + STARTER_STONE_VEIN_LENGTH
+      ) {
+        continue
+      }
+      const surfaceBlock = getBlock(world, x, world.surfaceHeights[x])
+      expect(surfaceBlock).toBe(BIOME_DEFINITIONS[world.biomes[x]].surface)
+    }
+
+    // Verify at least one biome boundary shifts horizontally across subsoil rows.
+    const bandBoundaries = [32, 64, 96, 128]
+    const hasWobbledBoundary = bandBoundaries.some((boundaryX) => {
+      const seenAtSubsoil = new Set<BlockType>()
+      for (
+        let y = world.surfaceHeights[boundaryX] - 8;
+        y <= world.surfaceHeights[boundaryX] - 2;
+        y += 1
+      ) {
+        seenAtSubsoil.add(getBlock(world, boundaryX, y))
+      }
+      return seenAtSubsoil.size > 1
+    })
+    expect(hasWobbledBoundary).toBe(true)
   })
 })
