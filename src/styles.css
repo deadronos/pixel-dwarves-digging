@@ -170,6 +170,13 @@ h1 {
   gap: 12px;
 }
 
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .status-badges {
   display: flex;
   flex-direction: column;
@@ -205,6 +212,7 @@ h1 {
   background: #3b2d1d;
 }
 
+.hud-icon-btn,
 .gear-btn {
   display: flex;
   align-items: center;
@@ -220,10 +228,19 @@ h1 {
   transition: all 150ms ease;
 }
 
-.gear-btn:hover {
+.hud-icon-btn:hover,
+.hud-icon-btn:focus-visible,
+.gear-btn:hover,
+.gear-btn:focus-visible {
   border-color: #dfbd62;
   color: #dfbd62;
   background: #323b30;
+}
+
+.audio-toggle-btn.is-active {
+  border-color: #b89d64;
+  color: #dfbd62;
+  background: #2f2c20;
 }
 
 .save-state {
@@ -739,6 +756,31 @@ dialog.settings-modal::backdrop {
   gap: 12px;
 }
 
+.volume-row {
+  margin-top: 10px;
+}
+
+.volume-label {
+  min-width: 54px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #b89d64;
+}
+
+.volume-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: #dfbd62;
+  cursor: pointer;
+}
+
+.volume-value {
+  min-width: 34px;
+  text-align: right;
+  font-size: 11px;
+  color: #f1e7c8;
+}
+
 .setting-description {
   margin: 6px 0 0;
   font-size: 11px;
@@ -929,6 +971,7 @@ dialog.settings-modal::backdrop {
     font-size: 10px;
   }
 
+  .hud-icon-btn,
   .gear-btn {
     flex-shrink: 0;
   }

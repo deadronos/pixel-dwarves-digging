@@ -87,7 +87,22 @@ connects the two.
   `blockTexture.ts` the crack and carried-block art. One cut-out quad per active
   dig, never one per block
 - `src/components/Hud.tsx`, `Inspector.tsx`, `ControlBar.tsx`,
-  `SettingsModal.tsx` — DOM UI
+  `SettingsModal.tsx` — DOM UI (including the HUD mute toggle and Settings
+  audio controls)
+
+## Audio
+
+- `src/components/soundPlanner.ts` — pure planner mapping `SimulationEvent`s,
+  simulation speed (`1×`/`2×`/`4×`), and timestamps into rate-limited,
+  polyphony-capped `SoundCue`s with material-specific pitch/timbre profiles
+- `src/components/soundEngine.ts` — zero-asset Web Audio API synthesizer
+  (oscillators, cached noise bursts, filters, and master compressor/gain) with
+  gesture unlock and graceful no-op when `AudioContext` is unavailable
+- `src/components/soundPreferences.ts` — opt-in sound preference Zustand store
+  (muted by default) with safe `localStorage` persistence
+- `src/components/SoundController.tsx` — lightweight subscriber bridging
+  `useGameStore` `lastEvents` and `useSoundStore` to the audio engine when
+  enabled and unpaused
 
 Tests sit next to the code as `*.test.ts(x)`, using Vitest with jsdom.
 Lint and formatting use Biome (single quotes, no semicolons, trailing commas).
