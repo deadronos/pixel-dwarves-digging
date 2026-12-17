@@ -63,6 +63,61 @@ function collectConnectedComponents(
   return components
 }
 
+function collectUndergroundAirComponents(world: World): number[][] {
+  const airComponents = collectConnectedComponents(world, 'air')
+  return airComponents.filter((component) =>
+    component.every((index) => {
+      const x = index % world.width
+      const y = Math.floor(index / world.width)
+      return y < world.surfaceHeights[x]
+    }),
+  )
+}
+
+function componentBounds(component: readonly number[], width: number) {
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+  for (const index of component) {
+    const x = index % width
+    const y = Math.floor(index / width)
+    minX = Math.min(minX, x)
+    maxX = Math.max(maxX, x)
+    minY = Math.min(minY, y)
+    maxY = Math.max(maxY, y)
+  }
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    width: maxX - minX + 1,
+    height: maxY - minY + 1,
+  }
+}
+
+function countDeepBlocksInBand(
+  world: World,
+  bandIndex: number,
+  target: BlockType,
+): number {
+  const bandWidth = Math.floor(world.width / BIOME_IDS.length)
+  const startX = bandIndex * bandWidth + 5
+  const endX = (bandIndex + 1) * bandWidth - 5
+  const targetId = blockToId(target)
+  let count = 0
+  for (let x = startX; x < endX; x += 1) {
+    const maxY = world.surfaceHeights[x] - 10
+    for (let y = BEDROCK_DEPTH; y <= maxY; y += 1) {
+      if (world.cells[y * world.width + x] === targetId) {
+        count += 1
+      }
+    }
+  }
+  return count
+}
+
 describe('generateWorld', () => {
   it('generates identical terrain for the same seed and run', () => {
     const first = generateWorld('ember-cavern', 1)
@@ -319,5 +374,137 @@ describe('generateWorld', () => {
       return seenAtSubsoil.size > 1
     })
     expect(hasWobbledBoundary).toBe(true)
+  })
+
+  it('generates deterministic underground caverns and geodes within strict bounds', () => {
+    let seenRelicInGeode = false
+
+    for (const seed of [
+      'geode-alpha',
+      'geode-beta',
+      'geode-gamma',
+      'geode-delta',
+      'geode-epsilon',
+      'geode-zeta',
+    ]) {
+      const first = generateWorld(seed, 1)
+      const second = generateWorld(seed, 1)
+      expect(second).toEqual(first)
+
+      const caverns = collectUndergroundAirComponents(first)
+      expect(caverns.length).toBeGreaterThanOrEqual(3)
+      expect(caverns.length).toBeLessThanOrEqual(6)
+
+      const starterMinX = first.start.x - 2
+      const starterMaxX = first.start.x + 2 + STARTER_STONE_VEIN_LENGTH
+      const starterMinY = first.start.y - 1
+      const starterMaxY = first.start.y + 1
+
+      for (const cavern of caverns) {
+        const bounds = componentBounds(cavern, first.width)
+        expect(bounds.width).toBeGreaterThanOrEqual(3)
+        expect(bounds.width).toBeLessThanOrEqual(5)
+        expect(bounds.height).toBeGreaterThanOrEqual(2)
+        expect(bounds.height).toBeLessThanOrEqual(3)
+
+        const touchesStarter = !(
+          bounds.maxX < starterMinX ||
+          bounds.minX > starterMaxX ||
+          bounds.maxY < starterMinY ||
+          bounds.minY > starterMaxY
+        )
+        expect(touchesStarter).toBe(false)
+
+        let adjacentCrystalsOrIron = 0
+        const seenRim = new Set<number>()
+        for (const index of cavern) {
+          const x = index % first.width
+          const y = Math.floor(index / first.width)
+          const depth = first.surfaceHeights[x] - y
+
+          expect(y).toBeGreaterThan(BEDROCK_DEPTH + 1)
+          expect(depth).toBeGreaterThanOrEqual(12)
+          expect(x).toBeGreaterThan(0)
+          expect(x).toBeLessThan(first.width - 1)
+
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ] as const) {
+            const nx = x + dx
+            const ny = y + dy
+            const nIdx = ny * first.width + nx
+            if (seenRim.has(nIdx)) continue
+            seenRim.add(nIdx)
+            const neighbor = getBlock(first, nx, ny)
+            if (neighbor === 'crystal' || neighbor === 'iron') {
+              adjacentCrystalsOrIron += 1
+            } else if (neighbor === 'relic') {
+              seenRelicInGeode = true
+            }
+          }
+        }
+
+        expect(adjacentCrystalsOrIron).toBeGreaterThan(0)
+      }
+    }
+
+    expect(seenRelicInGeode).toBe(true)
+  })
+
+  it('gives each biome distinct subsurface pockets and mineral traits', () => {
+    const seeds = ['trait-1', 'trait-2', 'trait-3', 'trait-4', 'trait-5']
+    const totals = {
+      meadowIron: 0,
+      redRockIron: 0,
+      meadowCoal: 0,
+      desertCoal: 0,
+      meadowCrystal: 0,
+      frozenCrystal: 0,
+      mushroomCrystal: 0,
+      meadowRelic: 0,
+      mushroomRelic: 0,
+    }
+
+    for (const seed of seeds) {
+      const world = generateWorld(seed, 1)
+
+      // Meadow deep strata stay pure stone + mineral veins (no foreign soil pockets).
+      for (const foreign of [
+        'sandstone',
+        'red-stone',
+        'ice',
+        'clay',
+        'loam',
+      ] as const) {
+        expect(countDeepBlocksInBand(world, 0, foreign)).toBe(0)
+      }
+
+      // Desert has deeper sandstone pockets; Red-rock has deeper red-stone seams;
+      // Frozen has deeper ice lenses; Mushroom has deeper clay and loam pockets.
+      expect(countDeepBlocksInBand(world, 1, 'sandstone')).toBeGreaterThan(0)
+      expect(countDeepBlocksInBand(world, 2, 'red-stone')).toBeGreaterThan(0)
+      expect(countDeepBlocksInBand(world, 3, 'ice')).toBeGreaterThan(0)
+      expect(countDeepBlocksInBand(world, 4, 'clay')).toBeGreaterThan(0)
+      expect(countDeepBlocksInBand(world, 4, 'loam')).toBeGreaterThan(0)
+
+      totals.meadowIron += countDeepBlocksInBand(world, 0, 'iron')
+      totals.redRockIron += countDeepBlocksInBand(world, 2, 'iron')
+      totals.meadowCoal += countDeepBlocksInBand(world, 0, 'coal')
+      totals.desertCoal += countDeepBlocksInBand(world, 1, 'coal')
+      totals.meadowCrystal += countDeepBlocksInBand(world, 0, 'crystal')
+      totals.frozenCrystal += countDeepBlocksInBand(world, 3, 'crystal')
+      totals.mushroomCrystal += countDeepBlocksInBand(world, 4, 'crystal')
+      totals.meadowRelic += countDeepBlocksInBand(world, 0, 'relic')
+      totals.mushroomRelic += countDeepBlocksInBand(world, 4, 'relic')
+    }
+
+    expect(totals.redRockIron).toBeGreaterThan(totals.meadowIron)
+    expect(totals.desertCoal).toBeGreaterThan(totals.meadowCoal)
+    expect(totals.frozenCrystal).toBeGreaterThan(totals.meadowCrystal)
+    expect(totals.mushroomCrystal).toBeGreaterThan(totals.meadowCrystal)
+    expect(totals.mushroomRelic).toBeGreaterThan(totals.meadowRelic)
   })
 })
