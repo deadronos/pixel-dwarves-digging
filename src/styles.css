@@ -132,8 +132,174 @@ h1 {
   cursor: grab;
 }
 
+.world-canvas.is-hovering-dwarf {
+  cursor: pointer;
+}
+
 .world-canvas:active {
   cursor: grabbing;
+}
+
+.world-hover-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: 230px;
+  padding: 7px 9px;
+  border: 1px solid #59634b;
+  background: rgb(22 25 22 / 94%);
+  color: #f1e7c8;
+  font-size: 10px;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translate(14px, 14px);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 55%);
+}
+
+.world-hover-tooltip.is-flip-x {
+  transform: translate(calc(-100% - 14px), 14px);
+}
+
+.world-hover-tooltip.is-flip-y {
+  transform: translate(14px, calc(-100% - 14px));
+}
+
+.world-hover-tooltip.is-flip-x.is-flip-y {
+  transform: translate(calc(-100% - 14px), calc(-100% - 14px));
+}
+
+.tooltip-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.tooltip-header strong {
+  color: #f1e7c8;
+  font-size: 11px;
+}
+
+.tooltip-coords {
+  margin-left: auto;
+  color: #9ca889;
+  font-size: 9px;
+}
+
+.tooltip-swatch {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border: 1px solid rgb(241 231 200 / 35%);
+}
+
+.tooltip-line {
+  margin: 0;
+  color: #c7d0b8;
+}
+
+.tooltip-accent {
+  color: #ffd178;
+}
+
+.dwarf-card {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  width: 248px;
+  max-width: calc(100% - 16px);
+  padding: 9px 10px;
+  border: 1px solid #7ee8fa;
+  background: rgb(22 25 22 / 94%);
+  color: #f1e7c8;
+  font-size: 10px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 65%);
+}
+
+.dwarf-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #384136;
+}
+
+.dwarf-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dwarf-card-title strong {
+  font-size: 11px;
+  color: #f1e7c8;
+}
+
+.dwarf-card-coords {
+  color: #9ca889;
+  font-size: 9px;
+}
+
+.dwarf-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dwarf-card-btn,
+.dwarf-card-close {
+  padding: 3px 7px;
+  border: 1px solid #59634b;
+  background: #252c24;
+  color: #f1e7c8;
+  font-size: 10px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.dwarf-card-btn:hover,
+.dwarf-card-btn:focus-visible,
+.dwarf-card-close:hover,
+.dwarf-card-close:focus-visible {
+  border-color: #ffd178;
+  color: #ffd178;
+}
+
+.dwarf-card-btn.is-active {
+  border-color: #7ee8fa;
+  background: #1b3136;
+  color: #7ee8fa;
+}
+
+.dwarf-card-details {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0 0;
+}
+
+.dwarf-card-details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dwarf-card-details dt {
+  color: #9ca889;
+}
+
+.dwarf-card-details dd {
+  margin: 0;
+  color: #f1e7c8;
+  text-align: right;
+}
+
+.dwarf-card-carrying {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .hud,
@@ -1214,6 +1380,14 @@ dialog.settings-modal::backdrop {
   .terrain-nav-hint {
     font-size: 9px;
     padding: 3px 6px;
+  }
+
+  .dwarf-card {
+    right: 8px;
+    left: 8px;
+    bottom: 34px;
+    width: auto;
+    padding: 7px 9px;
   }
 
   .inspector {

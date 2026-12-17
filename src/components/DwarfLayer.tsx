@@ -46,7 +46,7 @@ import {
   DWARF_SPRITE_CENTER_Y,
 } from './dwarfTexture'
 
-const DWARF_COLORS = [
+export const DWARF_COLORS = [
   '#e3b96f',
   '#81b2a3',
   '#c47768',
@@ -66,6 +66,7 @@ type DwarfLayerProps = {
   upgrades: UpgradeLevels
   speed: number
   paused: boolean
+  selectedDwarfId?: string | null
 }
 
 /** Everything the render loop needs to pose one dwarf, without React state. */
@@ -88,6 +89,7 @@ type DwarfActorProps = {
   /** Block being hauled, or null. Drives the carried chip above the head. */
   carrying: MineableBlockType | null
   awaitingRecovery: boolean
+  selected: boolean
   register: (
     id: string,
     visual: { group: Group; texture: Texture } | null,
@@ -110,6 +112,7 @@ const DwarfActor = memo(function DwarfActor({
   lampTier,
   carrying,
   awaitingRecovery,
+  selected,
   register,
   setVisualTexture,
 }: DwarfActorProps) {
@@ -164,6 +167,16 @@ const DwarfActor = memo(function DwarfActor({
           <ringGeometry args={[0.68, 0.83, 24]} />
           <meshBasicMaterial
             color="#ffd178"
+            side={DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
+      {selected && (
+        <mesh position={[0, DWARF_SPRITE_CENTER_Y, 0.03]}>
+          <ringGeometry args={[0.86, 0.98, 32]} />
+          <meshBasicMaterial
+            color="#7ee8fa"
             side={DoubleSide}
             toneMapped={false}
           />
@@ -231,6 +244,7 @@ export default function DwarfLayer({
   upgrades,
   speed,
   paused,
+  selectedDwarfId = null,
 }: DwarfLayerProps) {
   const invalidate = useThree((state) => state.invalidate)
   const tracks = useRef<Map<string, DwarfTrack>>(new Map())
@@ -397,6 +411,7 @@ export default function DwarfLayer({
           lampTier={upgradeTiers.lampTier}
           carrying={dwarf.carrying}
           awaitingRecovery={getDwarfRecoveryWait(dwarf) !== null}
+          selected={dwarf.id === selectedDwarfId}
           register={register}
           setVisualTexture={setVisualTexture}
         />
