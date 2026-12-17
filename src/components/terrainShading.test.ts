@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { BLOCK_COLORS } from '../game/content'
 import { parseHexColor } from './colorMath'
 import {
+  cellHash,
   DEPTH_DARKEN,
   DEPTH_SATURATION_CELLS,
   depthFactorFor,
+  distantRidgeTexelY,
   EDGE_BOTTOM_DARKEN,
   EDGE_SIDE_LIGHTEN,
   EDGE_TOP_LIGHTEN,
@@ -14,6 +16,7 @@ import {
   SKY_NEAR_COLOR,
   shadeForDepth,
   skyColorFor,
+  skyColorForBiome,
   TERRAIN_TEXELS_PER_CELL,
   TUNNEL_DARKEN,
   tunnelAirFor,
@@ -119,8 +122,38 @@ describe('edge lighting', () => {
 })
 
 describe('supersampling', () => {
-  it('uses a small odd number of texels per cell so cells stay centred', () => {
-    expect(TERRAIN_TEXELS_PER_CELL % 2).toBe(1)
-    expect(TERRAIN_TEXELS_PER_CELL).toBeGreaterThanOrEqual(3)
+  it('uses 6 or 8 texels per cell for micro-textures and lit edges', () => {
+    expect([6, 8]).toContain(TERRAIN_TEXELS_PER_CELL)
+  })
+})
+
+describe('deterministic cell hash and sky atmosphere', () => {
+  it('hashes cell coordinates deterministically into unsigned 32-bit ints', () => {
+    const a = cellHash(12, 34)
+    expect(a).toBe(cellHash(12, 34))
+    expect(Number.isInteger(a)).toBe(true)
+    expect(a).toBeGreaterThanOrEqual(0)
+    expect(a).toBeLessThanOrEqual(0xffffffff)
+    expect(cellHash(13, 34)).not.toBe(a)
+    expect(cellHash(12, 35)).not.toBe(a)
+  })
+
+  it('tints sky subtly toward biome accent near the horizon while darkening upward', () => {
+    const desertLow = skyColorForBiome(1, 30, [208, 164, 97])
+    const frozenLow = skyColorForBiome(1, 30, [142, 175, 192])
+    const desertHigh = skyColorForBiome(30, 30, [208, 164, 97])
+
+    expect(desertLow).not.toEqual(frozenLow)
+    expect(desertHigh).toEqual(SKY_FAR_COLOR)
+    expect(luma(desertHigh)).toBeLessThan(luma(desertLow))
+  })
+
+  it('places distant horizon silhouettes only on tall worlds', () => {
+    expect(distantRidgeTexelY(0, 4)).toBe(-1)
+    const ridgeA = distantRidgeTexelY(40, 80)
+    const ridgeB = distantRidgeTexelY(40, 80)
+    expect(ridgeA).toBe(ridgeB)
+    expect(ridgeA).toBeGreaterThan(0)
+    expect(ridgeA).toBeLessThan(80 * TERRAIN_TEXELS_PER_CELL)
   })
 })
