@@ -84,3 +84,67 @@ test('renders all tabs and modals without unnamed form fields or unexpected cons
   expect(consoleErrors).toEqual([])
   expect(unexpectedWarnings).toEqual([])
 })
+
+test('toggles map overlay lenses cleanly without console or WebGL errors', async ({
+  page,
+}) => {
+  const pageErrors = []
+  const consoleErrors = []
+  const unexpectedWarnings = []
+
+  page.on('pageerror', (error) => {
+    pageErrors.push(String(error))
+  })
+  page.on('console', (message) => {
+    const type = message.type()
+    const text = message.text()
+    if (type === 'error') {
+      consoleErrors.push(text)
+    } else if (type === 'warning') {
+      const isKnownUpstream = KNOWN_UPSTREAM_WARNINGS.some((pattern) =>
+        pattern.test(text),
+      )
+      if (!isKnownUpstream) {
+        unexpectedWarnings.push(text)
+      }
+    }
+  })
+
+  await page.goto('/')
+  await expect(page.locator('.world-canvas canvas')).toBeVisible()
+
+  const routesBtn = page.getByRole('button', { name: 'Routes' })
+  const logisticsBtn = page.getByRole('button', { name: 'Logistics' })
+  const biomesBtn = page.getByRole('button', { name: 'Biomes' })
+
+  await expect(routesBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(logisticsBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(biomesBtn).toHaveAttribute('aria-pressed', 'false')
+
+  await routesBtn.click()
+  await expect(routesBtn).toHaveAttribute('aria-pressed', 'true')
+
+  await logisticsBtn.click()
+  await expect(logisticsBtn).toHaveAttribute('aria-pressed', 'true')
+
+  await biomesBtn.click()
+  await expect(biomesBtn).toHaveAttribute('aria-pressed', 'true')
+  const biomeLabels = page.locator('.biome-overlay-labels .biome-label')
+  await expect(biomeLabels).toHaveCount(5)
+  for (const label of ['Meadow', 'Desert', 'Red-rock', 'Frozen', 'Mushroom']) {
+    await expect(page.locator('.biome-overlay-labels')).toContainText(label)
+  }
+
+  // Toggle all lenses back off to verify clean buffer/label teardown.
+  await routesBtn.click()
+  await logisticsBtn.click()
+  await biomesBtn.click()
+  await expect(routesBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(logisticsBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(biomesBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(biomeLabels).toHaveCount(0)
+
+  expect(pageErrors).toEqual([])
+  expect(consoleErrors).toEqual([])
+  expect(unexpectedWarnings).toEqual([])
+})

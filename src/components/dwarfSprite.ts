@@ -96,6 +96,16 @@ export type DwarfSpriteOptions = {
 /** Milliseconds per animation frame. */
 export const DWARF_FRAME_MS = 150
 
+/** Distinct per-dwarf body colours shared by sprites, inspection, and route lenses. */
+export const DWARF_COLORS = [
+  '#e3b96f',
+  '#81b2a3',
+  '#c47768',
+  '#b19ad2',
+  '#d8d18a',
+  '#8daac5',
+] as const
+
 /**
  * Colours used by the art. The body colour is the dwarf's own palette entry
  * (see `DWARF_COLORS`), and beard/tool/lamp glyphs can vary per dwarf or

@@ -4,6 +4,7 @@ import {
   memo,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -21,9 +22,11 @@ import {
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { SimulationEvent } from '../game/events'
 import type {
+  AccessRequest,
   ConstructionOrder,
   DwarfState,
   Position,
+  SimulationState,
   UpgradeLevels,
   World,
 } from '../game/types'
@@ -45,6 +48,15 @@ import {
 import DwarfLayer, { DWARF_COLORS } from './DwarfLayer'
 import FxLayer from './FxLayer'
 import MiningLayer from './MiningLayer'
+import {
+  type BiomeBandMarker,
+  buildBiomeBands,
+  DEFAULT_MAP_OVERLAYS,
+  type MapOverlayLens,
+  type MapOverlayState,
+  projectBiomeLabels,
+} from './mapOverlays'
+import OverlayLayer from './OverlayLayer'
 import TerrainLayer from './TerrainLayer'
 import {
   buildDwarfPathPreview,
@@ -68,6 +80,8 @@ type WorldCanvasProps = {
   dwarves: DwarfState[]
   constructionOrders: ConstructionOrder[]
   upgrades: UpgradeLevels
+  freight?: SimulationState['freight']
+  accessRequests?: AccessRequest[]
   lastEvents: readonly SimulationEvent[]
   speed: number
   paused: boolean
@@ -206,6 +220,9 @@ type WorldSceneProps = WorldCanvasProps & {
   cameraAction: CameraAction | null
   selectedDwarfId: string | null
   followSelectedDwarf: boolean
+  overlays: MapOverlayState
+  biomeBands: readonly BiomeBandMarker[]
+  biomeLabelRefs: RefObject<(HTMLDivElement | null)[]>
   sceneBridgeRef: RefObject<SceneBridge | null>
 }
 
@@ -214,6 +231,8 @@ const WorldScene = memo(function WorldScene({
   dwarves,
   constructionOrders,
   upgrades,
+  freight,
+  accessRequests,
   lastEvents,
   speed,
   paused,
@@ -223,6 +242,9 @@ const WorldScene = memo(function WorldScene({
   cameraAction,
   selectedDwarfId,
   followSelectedDwarf,
+  overlays,
+  biomeBands,
+  biomeLabelRefs,
   sceneBridgeRef,
 }: WorldSceneProps) {
   const { camera, size, invalidate } = useThree()
@@ -306,6 +328,66 @@ const WorldScene = memo(function WorldScene({
     selectedDwarfPosY,
   ])
 
+  const lastBiomeProjectionRef = useRef<{
+    camX: number
+    camY: number
+    zoom: number
+    width: number
+    height: number
+    bands: readonly BiomeBandMarker[]
+  } | null>(null)
+
+  const syncBiomeLabels = useCallback(
+    (force = false) => {
+      if (!overlays.biomes || biomeBands.length === 0) {
+        lastBiomeProjectionRef.current = null
+        return
+      }
+      const prev = lastBiomeProjectionRef.current
+      if (
+        !force &&
+        prev &&
+        prev.camX === camera.position.x &&
+        prev.camY === camera.position.y &&
+        prev.zoom === camera.zoom &&
+        prev.width === size.width &&
+        prev.height === size.height &&
+        prev.bands === biomeBands
+      ) {
+        return
+      }
+      lastBiomeProjectionRef.current = {
+        camX: camera.position.x,
+        camY: camera.position.y,
+        zoom: camera.zoom,
+        width: size.width,
+        height: size.height,
+        bands: biomeBands,
+      }
+      const placements = projectBiomeLabels(
+        biomeBands,
+        {
+          position: { x: camera.position.x, y: camera.position.y },
+          zoom: camera.zoom,
+        },
+        size,
+        world,
+      )
+      for (let index = 0; index < placements.length; index += 1) {
+        const node = biomeLabelRefs.current[index]
+        if (!node) continue
+        const placement = placements[index]
+        node.style.transform = `translate(${placement.x.toFixed(1)}px, ${placement.y.toFixed(1)}px) translate(-50%, -50%)`
+        node.style.opacity = placement.visible ? '1' : '0'
+      }
+    },
+    [overlays.biomes, biomeBands, biomeLabelRefs, camera, size, world],
+  )
+
+  useLayoutEffect(() => {
+    syncBiomeLabels(true)
+  }, [syncBiomeLabels])
+
   const reportPause = (isPaused: boolean) => {
     if (temporaryPaused.current === isPaused) return
     temporaryPaused.current = isPaused
@@ -344,10 +426,14 @@ const WorldScene = memo(function WorldScene({
       ) {
         invalidate()
       }
+      syncBiomeLabels()
       return
     }
 
-    if (!isDynamicCameraActive(dynamicCameraEnabled, cameraPaused)) return
+    if (!isDynamicCameraActive(dynamicCameraEnabled, cameraPaused)) {
+      syncBiomeLabels()
+      return
+    }
 
     const target = followCamera.current.update(world, dwarves, size, now)
     const targetX = target.center.x - world.width / 2
@@ -372,6 +458,7 @@ const WorldScene = memo(function WorldScene({
     ) {
       invalidate()
     }
+    syncBiomeLabels()
   })
 
   // Manual pan and zoom must not reveal empty space beyond the world. The
@@ -489,12 +576,26 @@ const WorldScene = memo(function WorldScene({
     if (cameraAction) applyCameraAction(cameraAction)
   }, [cameraAction])
 
+  const handleControlsChange = () => {
+    clampManualView()
+    syncBiomeLabels()
+  }
+
   return (
     <>
       <group position={[-world.width / 2, -world.height / 2, 0]}>
         <TerrainLayer world={world} />
         <MiningLayer world={world} dwarves={dwarves} upgrades={upgrades} />
         <BuildingLayer world={world} constructionOrders={constructionOrders} />
+        <OverlayLayer
+          world={world}
+          dwarves={dwarves}
+          freight={freight}
+          accessRequests={accessRequests}
+          selectedDwarfId={selectedDwarfId}
+          overlays={overlays}
+          biomeBands={biomeBands}
+        />
         <DwarfPathOverlay dwarf={selectedDwarf} />
         <DwarfLayer
           dwarves={dwarves}
@@ -524,7 +625,7 @@ const WorldScene = memo(function WorldScene({
         touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN }}
         minZoom={minZoom}
         maxZoom={maxZoom}
-        onChange={clampManualView}
+        onChange={handleControlsChange}
         onStart={registerManualStart}
         onEnd={registerManualEnd}
         screenSpacePanning
@@ -731,10 +832,13 @@ export default function WorldCanvas(props: WorldCanvasProps) {
   const [cameraAction, setCameraAction] = useState<CameraAction | null>(null)
   const [selectedDwarfId, setSelectedDwarfId] = useState<string | null>(null)
   const [followSelectedDwarf, setFollowSelectedDwarf] = useState(false)
+  const [overlays, setOverlays] =
+    useState<MapOverlayState>(DEFAULT_MAP_OVERLAYS)
   const [hoverState, setHoverState] = useState<HoverState | null>(null)
   const [isDragging, setIsDragging] = useState(false)
 
   const sceneBridgeRef = useRef<SceneBridge | null>(null)
+  const biomeLabelRefs = useRef<(HTMLDivElement | null)[]>([])
   const activePointersRef = useRef<Map<number, PointerOffset>>(new Map())
   const gestureRef = useRef<ActiveGesture | null>(null)
   const wheelRafRef = useRef<number | null>(null)
@@ -795,6 +899,15 @@ export default function WorldCanvas(props: WorldCanvasProps) {
       }
     }
   }, [])
+
+  const toggleOverlay = (lens: MapOverlayLens) => {
+    setOverlays((prev) => ({ ...prev, [lens]: !prev[lens] }))
+  }
+
+  const biomeBands = useMemo(
+    () => (overlays.biomes ? buildBiomeBands(world) : []),
+    [overlays.biomes, world],
+  )
 
   const dispatchCameraAction = (kind: CameraAction['kind']) => {
     if (kind === 'fit' || kind === 'recenter') {
@@ -1081,7 +1194,69 @@ export default function WorldCanvas(props: WorldCanvasProps) {
         >
           Recenter
         </button>
+        <span className="camera-controls-divider" aria-hidden="true" />
+        <div className="camera-lens-group">
+          <button
+            type="button"
+            className={
+              overlays.routes
+                ? 'camera-control-btn is-active'
+                : 'camera-control-btn'
+            }
+            onClick={() => toggleOverlay('routes')}
+            aria-pressed={overlays.routes}
+            title="Toggle dwarf route and target overlay"
+          >
+            Routes
+          </button>
+          <button
+            type="button"
+            className={
+              overlays.logistics
+                ? 'camera-control-btn is-active'
+                : 'camera-control-btn'
+            }
+            onClick={() => toggleOverlay('logistics')}
+            aria-pressed={overlays.logistics}
+            title="Toggle freight route, depot/outpost coverage, and access requests"
+          >
+            Logistics
+          </button>
+          <button
+            type="button"
+            className={
+              overlays.biomes
+                ? 'camera-control-btn is-active'
+                : 'camera-control-btn'
+            }
+            onClick={() => toggleOverlay('biomes')}
+            aria-pressed={overlays.biomes}
+            title="Toggle biome band markers"
+          >
+            Biomes
+          </button>
+        </div>
       </div>
+      {overlays.biomes && biomeBands.length > 0 && (
+        <div className="biome-overlay-labels" aria-hidden="true">
+          {biomeBands.map((band, index) => (
+            <div
+              key={band.biomeId}
+              ref={(node) => {
+                biomeLabelRefs.current[index] = node
+              }}
+              className="biome-label"
+              style={{ opacity: 0 }}
+            >
+              <span
+                className="biome-label-swatch"
+                style={{ backgroundColor: band.accent }}
+              />
+              <span>{band.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <p className="terrain-nav-hint">Drag to pan · Scroll or pinch to zoom</p>
       {hoverInspection && hoverState && !isDragging && (
         <HoverTooltip inspection={hoverInspection} hoverState={hoverState} />
@@ -1126,6 +1301,9 @@ export default function WorldCanvas(props: WorldCanvasProps) {
             cameraAction={cameraAction}
             selectedDwarfId={selectedDwarfId}
             followSelectedDwarf={followSelectedDwarf}
+            overlays={overlays}
+            biomeBands={biomeBands}
+            biomeLabelRefs={biomeLabelRefs}
             sceneBridgeRef={sceneBridgeRef}
           />
         </Canvas>

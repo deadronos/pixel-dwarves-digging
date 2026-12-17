@@ -31,6 +31,7 @@ import {
   trackPosition,
 } from './dwarfInterpolation'
 import {
+  DWARF_COLORS,
   type DwarfPose,
   type DwarfUpgradeTiers,
   dwarfFrameFor,
@@ -46,14 +47,7 @@ import {
   DWARF_SPRITE_CENTER_Y,
 } from './dwarfTexture'
 
-export const DWARF_COLORS = [
-  '#e3b96f',
-  '#81b2a3',
-  '#c47768',
-  '#b19ad2',
-  '#d8d18a',
-  '#8daac5',
-]
+export { DWARF_COLORS }
 
 /** Group z, above terrain (0) and buildings (0.5). */
 const DWARF_Z = 1
