@@ -13,6 +13,7 @@ import {
   DWARF_ATLAS_WIDTH,
   DWARF_SPRITE_HEIGHT,
   DWARF_SPRITE_WIDTH,
+  type DwarfSpriteOptions,
   dwarfFrameOffset,
   dwarfFrameSlot,
 } from './dwarfSprite'
@@ -25,9 +26,12 @@ export const DWARF_SPRITE_CENTER_Y = DWARF_SPRITE_HEIGHT / 2 - 0.5
  * sheet, so one texture (and one mesh) covers every pose, indicator and
  * frame of a dwarf.
  */
-export function createDwarfSpriteTexture(bodyColor: string): DataTexture {
+export function createDwarfSpriteTexture(
+  bodyColor: string,
+  options?: DwarfSpriteOptions,
+): DataTexture {
   const texture = new DataTexture(
-    createDwarfAtlas(bodyColor),
+    createDwarfAtlas(bodyColor, options),
     DWARF_ATLAS_WIDTH,
     DWARF_ATLAS_HEIGHT,
     RGBAFormat,

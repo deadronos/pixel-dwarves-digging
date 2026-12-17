@@ -4,6 +4,7 @@ import {
   type DwarfTrack,
   interpolationProgress,
   isAnyTrackMoving,
+  isTrackClimbing,
   isTrackMoving,
   lerpTile,
   maxWalkPerTick,
@@ -228,6 +229,20 @@ describe('movement sampling', () => {
 
     expect(isTrackMoving(still, 1_000)).toBe(false)
     expect(isAnyTrackMoving([still], 1_000)).toBe(false)
+  })
+
+  it('detects vertical ladder climbs while excluding falls and horizontal steps', () => {
+    const up = track({ from: { x: 4, y: 2 }, to: { x: 4, y: 4 } })
+    const down = track({ from: { x: 4, y: 4 }, to: { x: 4, y: 3 } })
+    const diagonal = track({ from: { x: 4, y: 2 }, to: { x: 5, y: 3 } })
+    const horizontal = track({ from: { x: 4, y: 2 }, to: { x: 6, y: 2 } })
+
+    expect(isTrackClimbing(up, 1_050, 'grounded')).toBe(true)
+    expect(isTrackClimbing(down, 1_050, 'grounded')).toBe(true)
+    expect(isTrackClimbing(up, 1_100, 'grounded')).toBe(false)
+    expect(isTrackClimbing(down, 1_050, 'falling')).toBe(false)
+    expect(isTrackClimbing(diagonal, 1_050, 'grounded')).toBe(false)
+    expect(isTrackClimbing(horizontal, 1_050, 'grounded')).toBe(false)
   })
 })
 

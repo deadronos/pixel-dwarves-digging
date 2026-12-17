@@ -37,11 +37,14 @@ connects the two.
   block and building colour
 - `src/components/dwarfInterpolation.ts` — pure interpolation math for dwarf
   movement between 10 Hz ticks: progress clamping, per-tick walk budget and snap
-  threshold (derived from speed and the move-speed/satchel upgrades), "is anyone
-  still moving". `DwarfLayer` samples it per frame and drives mesh positions
-  through refs, keeping demand rendering awake only while someone is walking
+  threshold (derived from speed and the move-speed/satchel upgrades), vertical
+  ladder-climb detection, "is anyone still moving". `DwarfLayer` samples it per
+  frame and drives mesh positions through refs, keeping demand rendering awake
+  only while someone is walking or animating
 - `src/components/dwarfSprite.ts` — procedural pixel-art dwarf sprites: the
-  12 x 17 frame art as character grids, pose/frame/indicator selection, and the
+  12 x 17 frame art as character grids (`idle`, `walk`, `climb`, `work`, `build`,
+  `carry`), pose/frame/indicator selection, per-dwarf helmet/beard variety,
+  bounded upgrade visual tiers (`toolPower`, `satchel`, `prospecting`), and the
   RGBA sheet builder. No image assets. `dwarfSprite.test.ts` guards the art grid
   and the animation maths
 - `src/components/dwarfTexture.ts` — turns a generated dwarf sheet into a
@@ -67,10 +70,12 @@ connects the two.
   (depth factor, sky/biome atmosphere, distant ridge silhouette, tunnel air,
   edge lighting, deterministic cell hash) plus the `DEPTH_DARKEN` budget
   `palette.test.ts` checks the shaded extremes against
-- `src/components/BuildingLayer.tsx` — finished buildings draw their box;
-  planned and under-construction sites draw a scaffold instead —
-  `buildingScaffold.ts` holds the pure scaffold art and construction-progress
-  maths, `buildingTexture.ts` caches the textures. Progress comes from the
+- `src/components/BuildingLayer.tsx` — finished buildings draw procedural
+  pixel-art sprites (`buildingSprite.ts` holds the pure 12-texel-per-cell
+  art, neighbor connection lookup and quantized storage fill maths); planned
+  and under-construction sites draw a scaffold instead (`buildingScaffold.ts`
+  holds the pure scaffold art and construction-progress maths).
+  `buildingTexture.ts` caches both texture sets. Progress comes from the
   read-only `constructionOrders` slice passed down from the store. The engine
   flips a site to `under-construction` on the builder's first work tick
   (`engine/buildAdvancement.ts`), so the two scaffold states are real
