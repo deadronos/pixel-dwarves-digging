@@ -1,53 +1,78 @@
 import { memo, useMemo } from 'react'
 import { BUILDING_COLORS } from '../game/content'
-import type { BuildingState, ConstructionOrder, World } from '../game/types'
+import type {
+  BuildingState,
+  BuildingType,
+  ConstructionOrder,
+  World,
+} from '../game/types'
 import {
   constructionProgressByBuilding,
   type ScaffoldState,
 } from './buildingScaffold'
-import { scaffoldTextureFor } from './buildingTexture'
+import {
+  BUILDING_FILL_STEPS,
+  buildingStorageFill,
+  collectBuildingConnections,
+  quantizeBuildingFill,
+} from './buildingSprite'
+import { buildingTextureFor, scaffoldTextureFor } from './buildingTexture'
 
-/** Finished buildings draw a box; unfinished ones draw a scaffold. */
+/** Finished buildings draw pixel-art sprites; unfinished ones draw a scaffold. */
 function buildingZ(building: BuildingState): number {
   return building.type === 'ladder' ? 0.5 : 0.55
 }
 
 const CompletedMesh = memo(function CompletedMesh({
-  building,
+  type,
+  width,
+  height,
+  fillStep,
+  connectTop,
+  connectBottom,
+  connectLeft,
+  connectRight,
 }: {
-  building: BuildingState
+  type: BuildingType
+  width: number
+  height: number
+  fillStep: number
+  connectTop: boolean
+  connectBottom: boolean
+  connectLeft: boolean
+  connectRight: boolean
 }) {
-  const color = BUILDING_COLORS[building.type]
-  const depth = building.type === 'ladder' ? 0.12 : 0.26
-  const stored = Object.values(building.storage?.inventory ?? {}).reduce(
-    (total, amount) => total + (amount ?? 0),
-    0,
+  const texture = useMemo(
+    () =>
+      buildingTextureFor({
+        type,
+        widthCells: width,
+        heightCells: height,
+        fill: fillStep / BUILDING_FILL_STEPS,
+        connections: {
+          top: connectTop,
+          bottom: connectBottom,
+          left: connectLeft,
+          right: connectRight,
+        },
+      }),
+    [
+      type,
+      width,
+      height,
+      fillStep,
+      connectTop,
+      connectBottom,
+      connectLeft,
+      connectRight,
+    ],
   )
-  const fill = building.storage
-    ? Math.min(1, stored / Math.max(1, building.storage.capacity))
-    : 0
 
   return (
-    <>
-      <mesh>
-        <boxGeometry
-          args={[building.width * 0.92, building.height * 0.82, depth]}
-        />
-        <meshBasicMaterial color={color} transparent opacity={0.9} />
-      </mesh>
-      {building.type === 'stockpile' ? (
-        <mesh position={[0, building.height * 0.22, 0.08]}>
-          <boxGeometry args={[building.width * 0.5, 0.12, 0.08]} />
-          <meshBasicMaterial color="#f1e7c8" />
-        </mesh>
-      ) : null}
-      {building.storage ? (
-        <mesh position={[0, -building.height * 0.42, 0.1]}>
-          <boxGeometry args={[building.width * 0.74 * fill, 0.08, 0.08]} />
-          <meshBasicMaterial color="#f1e7c8" />
-        </mesh>
-      ) : null}
-    </>
+    <mesh>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={texture} alphaTest={0.5} toneMapped={false} />
+    </mesh>
   )
 })
 
@@ -128,10 +153,23 @@ const SiteMesh = memo(function SiteMesh({
 const BuildingMesh = memo(function BuildingMesh({
   building,
   progress,
+  connectTop,
+  connectBottom,
+  connectLeft,
+  connectRight,
 }: {
   building: BuildingState
   progress: number
+  connectTop: boolean
+  connectBottom: boolean
+  connectLeft: boolean
+  connectRight: boolean
 }) {
+  const fillStep =
+    building.construction === 'completed'
+      ? quantizeBuildingFill(buildingStorageFill(building))
+      : 0
+
   return (
     <group
       position={[
@@ -141,7 +179,16 @@ const BuildingMesh = memo(function BuildingMesh({
       ]}
     >
       {building.construction === 'completed' ? (
-        <CompletedMesh building={building} />
+        <CompletedMesh
+          type={building.type}
+          width={building.width}
+          height={building.height}
+          fillStep={fillStep}
+          connectTop={connectTop}
+          connectBottom={connectBottom}
+          connectLeft={connectLeft}
+          connectRight={connectRight}
+        />
       ) : (
         <SiteMesh building={building} progress={progress} />
       )}
@@ -160,16 +207,27 @@ const BuildingLayer = memo(function BuildingLayer({
     () => constructionProgressByBuilding(constructionOrders),
     [constructionOrders],
   )
+  const connectionsByBuilding = useMemo(
+    () => collectBuildingConnections(world.buildings),
+    [world.buildings],
+  )
 
   return (
     <group>
-      {world.buildings.map((building) => (
-        <BuildingMesh
-          key={building.id}
-          building={building}
-          progress={progressByBuilding.get(building.id) ?? 0}
-        />
-      ))}
+      {world.buildings.map((building) => {
+        const connections = connectionsByBuilding.get(building.id)
+        return (
+          <BuildingMesh
+            key={building.id}
+            building={building}
+            progress={progressByBuilding.get(building.id) ?? 0}
+            connectTop={Boolean(connections?.top)}
+            connectBottom={Boolean(connections?.bottom)}
+            connectLeft={Boolean(connections?.left)}
+            connectRight={Boolean(connections?.right)}
+          />
+        )
+      })}
     </group>
   )
 })

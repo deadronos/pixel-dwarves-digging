@@ -7,26 +7,25 @@ import {
   UnsignedByteType,
 } from 'three'
 import { type ScaffoldState, scaffoldPixels } from './buildingScaffold'
+import {
+  type BuildingSpriteSpec,
+  buildingSpriteKey,
+  buildingSpritePixels,
+} from './buildingSprite'
 
 /**
- * Scaffold textures are shared per (type size, colour, state): a site only
- * ever shows one of a handful of footprints, and the art never changes while
- * the app runs, so a small cache avoids re-uploading a texture per tick.
+ * Scaffold and completed-building textures are shared by canonical key:
+ * footprints, connection flags, and quantized fill levels yield a small finite
+ * set of sprites, so caching avoids re-uploading GPU textures on every tick.
  */
-const cache = new Map<string, DataTexture>()
+const scaffoldCache = new Map<string, DataTexture>()
+const buildingCache = new Map<string, DataTexture>()
 
-function createScaffoldTexture(
-  widthCells: number,
-  heightCells: number,
-  color: string,
-  state: ScaffoldState,
+function createPixelDataTexture(
+  data: Uint8Array,
+  width: number,
+  height: number,
 ): DataTexture {
-  const { width, height, data } = scaffoldPixels(
-    widthCells,
-    heightCells,
-    color,
-    state,
-  )
   const texture = new DataTexture(
     data,
     width,
@@ -55,9 +54,43 @@ export function scaffoldTextureFor(
   state: ScaffoldState,
 ): DataTexture {
   const key = `${widthCells}x${heightCells}:${color}:${state}`
-  const cached = cache.get(key)
+  const cached = scaffoldCache.get(key)
   if (cached) return cached
-  const texture = createScaffoldTexture(widthCells, heightCells, color, state)
-  cache.set(key, texture)
+  const { width, height, data } = scaffoldPixels(
+    widthCells,
+    heightCells,
+    color,
+    state,
+  )
+  const texture = createPixelDataTexture(data, width, height)
+  scaffoldCache.set(key, texture)
   return texture
+}
+
+/** Cached pixel-art sprite texture for a completed building. */
+export function buildingTextureFor(spec: BuildingSpriteSpec): DataTexture {
+  const key = buildingSpriteKey(spec)
+  const cached = buildingCache.get(key)
+  if (cached) return cached
+  const { width, height, data } = buildingSpritePixels(spec)
+  const texture = createPixelDataTexture(data, width, height)
+  buildingCache.set(key, texture)
+  return texture
+}
+
+/** Disposes every cached building and scaffold texture and clears the caches. */
+export function disposeBuildingTextures(): void {
+  for (const texture of scaffoldCache.values()) {
+    texture.dispose()
+  }
+  scaffoldCache.clear()
+  for (const texture of buildingCache.values()) {
+    texture.dispose()
+  }
+  buildingCache.clear()
+}
+
+/** Number of cached completed-building textures (for tests and diagnostics). */
+export function buildingTextureCacheSize(): number {
+  return buildingCache.size
 }

@@ -59,10 +59,12 @@ connects the two.
 - `src/components/terrainShading.ts` — the shading maths behind that texture
   (depth factor, sky and tunnel air, edge lighting) plus the `DEPTH_DARKEN`
   budget `palette.test.ts` checks the shaded extremes against
-- `src/components/BuildingLayer.tsx` — finished buildings draw their box;
-  planned and under-construction sites draw a scaffold instead —
-  `buildingScaffold.ts` holds the pure scaffold art and construction-progress
-  maths, `buildingTexture.ts` caches the textures. Progress comes from the
+- `src/components/BuildingLayer.tsx` — finished buildings draw procedural
+  pixel-art sprites (`buildingSprite.ts` holds the pure 12-texel-per-cell
+  art, neighbor connection lookup and quantized storage fill maths); planned
+  and under-construction sites draw a scaffold instead (`buildingScaffold.ts`
+  holds the pure scaffold art and construction-progress maths).
+  `buildingTexture.ts` caches both texture sets. Progress comes from the
   read-only `constructionOrders` slice passed down from the store. The engine
   flips a site to `under-construction` on the builder's first work tick
   (`engine/buildAdvancement.ts`), so the two scaffold states are real
