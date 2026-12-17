@@ -116,10 +116,12 @@ test('toggles map overlay lenses cleanly without console or WebGL errors', async
   const routesBtn = page.getByRole('button', { name: 'Routes' })
   const logisticsBtn = page.getByRole('button', { name: 'Logistics' })
   const biomesBtn = page.getByRole('button', { name: 'Biomes' })
+  const xrayBtn = page.getByRole('button', { name: 'X-Ray' })
 
   await expect(routesBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(logisticsBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(biomesBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(xrayBtn).toHaveAttribute('aria-pressed', 'false')
 
   await routesBtn.click()
   await expect(routesBtn).toHaveAttribute('aria-pressed', 'true')
@@ -129,6 +131,8 @@ test('toggles map overlay lenses cleanly without console or WebGL errors', async
 
   await biomesBtn.click()
   await expect(biomesBtn).toHaveAttribute('aria-pressed', 'true')
+  await xrayBtn.click()
+  await expect(xrayBtn).toHaveAttribute('aria-pressed', 'true')
   const biomeLabels = page.locator('.biome-overlay-labels .biome-label')
   await expect(biomeLabels).toHaveCount(5)
   for (const label of ['Meadow', 'Desert', 'Red-rock', 'Frozen', 'Mushroom']) {
@@ -139,9 +143,11 @@ test('toggles map overlay lenses cleanly without console or WebGL errors', async
   await routesBtn.click()
   await logisticsBtn.click()
   await biomesBtn.click()
+  await xrayBtn.click()
   await expect(routesBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(logisticsBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(biomesBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(xrayBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(biomeLabels).toHaveCount(0)
 
   expect(pageErrors).toEqual([])

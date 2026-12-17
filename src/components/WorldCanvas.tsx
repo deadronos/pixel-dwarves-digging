@@ -51,6 +51,7 @@ import {
   cycleDwarfSelection,
   type DwarfCycleDirection,
 } from './keyboardShortcuts'
+import LightingLayer from './LightingLayer'
 import MiningLayer from './MiningLayer'
 import {
   type BiomeBandMarker,
@@ -234,6 +235,7 @@ type WorldSceneProps = WorldCanvasProps & {
   selectedDwarfId: string | null
   followSelectedDwarf: boolean
   overlays: MapOverlayState
+  xrayEnabled: boolean
   biomeBands: readonly BiomeBandMarker[]
   biomeLabelRefs: RefObject<(HTMLDivElement | null)[]>
   sceneBridgeRef: RefObject<SceneBridge | null>
@@ -256,6 +258,7 @@ const WorldScene = memo(function WorldScene({
   selectedDwarfId,
   followSelectedDwarf,
   overlays,
+  xrayEnabled,
   biomeBands,
   biomeLabelRefs,
   sceneBridgeRef,
@@ -598,6 +601,12 @@ const WorldScene = memo(function WorldScene({
     <>
       <group position={[-world.width / 2, -world.height / 2, 0]}>
         <TerrainLayer world={world} />
+        <LightingLayer
+          world={world}
+          dwarves={dwarves}
+          prospectingLevel={upgrades.prospecting}
+          xrayEnabled={xrayEnabled}
+        />
         <MiningLayer world={world} dwarves={dwarves} upgrades={upgrades} />
         <BuildingLayer world={world} constructionOrders={constructionOrders} />
         <OverlayLayer
@@ -855,6 +864,7 @@ export default function WorldCanvas(props: WorldCanvasProps) {
   const [followSelectedDwarf, setFollowSelectedDwarf] = useState(false)
   const [overlays, setOverlays] =
     useState<MapOverlayState>(DEFAULT_MAP_OVERLAYS)
+  const [xrayEnabled, setXrayEnabled] = useState(false)
   const [hoverState, setHoverState] = useState<HoverState | null>(null)
   const [isDragging, setIsDragging] = useState(false)
 
@@ -1293,6 +1303,19 @@ export default function WorldCanvas(props: WorldCanvasProps) {
           >
             Biomes
           </button>
+          <button
+            type="button"
+            className={
+              xrayEnabled
+                ? 'camera-control-btn is-active'
+                : 'camera-control-btn'
+            }
+            onClick={() => setXrayEnabled((prev) => !prev)}
+            aria-pressed={xrayEnabled}
+            title="Toggle X-Ray full-brightness view"
+          >
+            X-Ray
+          </button>
         </div>
       </div>
       {overlays.biomes && biomeBands.length > 0 && (
@@ -1360,6 +1383,7 @@ export default function WorldCanvas(props: WorldCanvasProps) {
             selectedDwarfId={selectedDwarfId}
             followSelectedDwarf={followSelectedDwarf}
             overlays={overlays}
+            xrayEnabled={xrayEnabled}
             biomeBands={biomeBands}
             biomeLabelRefs={biomeLabelRefs}
             sceneBridgeRef={sceneBridgeRef}
