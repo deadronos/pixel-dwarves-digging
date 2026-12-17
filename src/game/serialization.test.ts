@@ -316,6 +316,41 @@ describe('serialization', () => {
     expect(parseSave(serializeState(original))).toEqual({ state: original })
   })
 
+  it('round-trips optional dwarf continuity fields and rejects malformed ones', () => {
+    const original = makeState()
+    original.dwarves = [
+      {
+        id: 'dwarf-1',
+        position: { x: 0, y: 0 },
+        movement: 'grounded',
+        task: { kind: 'idle', path: [], progress: 0 },
+        carrying: null,
+        lastRole: 'build',
+        lastWorkPosition: { x: 1, y: 0 },
+      },
+    ]
+
+    expect(parseSave(serializeState(original))).toEqual({ state: original })
+
+    const badRole = JSON.parse(serializeState(original)) as {
+      schemaVersion: number
+      state: { dwarves: Array<Record<string, unknown>> }
+    }
+    badRole.state.dwarves[0].lastRole = 'scout'
+    expect(parseSave(JSON.stringify(badRole))).toEqual({
+      error: 'Save file is missing required simulation data.',
+    })
+
+    const badPos = JSON.parse(serializeState(original)) as {
+      schemaVersion: number
+      state: { dwarves: Array<Record<string, unknown>> }
+    }
+    badPos.state.dwarves[0].lastWorkPosition = { x: 99, y: 0 }
+    expect(parseSave(JSON.stringify(badPos))).toEqual({
+      error: 'Save file is missing required simulation data.',
+    })
+  })
+
   it('rejects a negative per-dwarf no-progress counter', () => {
     const original = makeState()
     original.dwarves = [

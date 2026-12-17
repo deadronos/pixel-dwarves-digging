@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { blockToId } from '../blocks'
 import { addMaterialToStorage, removeFromStorage } from '../buildings/storage'
 import { clearCell } from '../generation'
 import { appendPlannedConstruction } from '../logistics/expansionPlanning'
 import { createInitialSimulation } from '../state'
+import type { SimulationState } from '../types'
 import {
+  chooseTarget,
   createTargetPlanningContext,
   getTargetPlanningSnapshot,
   rankedWorkCandidates,
@@ -143,5 +146,76 @@ describe('targeting helpers', () => {
 
     const afterDig = reachableTargets(clearedWorld, dwarf.position)
     expect(afterDig).not.toBe(initial)
+  })
+
+  it('gives a recent miner a mild locality bonus near its last work position without overriding ores', () => {
+    const base = createInitialSimulation('targeting-dig-continuity')
+    const width = 15
+    const height = 3
+    const stockpilePos = { x: 7, y: 1 }
+    const makeWorld = (leftBlock: 'dirt' | 'iron') => {
+      const cells = Array.from({ length: width * height }, (_, index) => {
+        const x = index % width
+        const y = Math.floor(index / width)
+        if (y === 0) return blockToId('bedrock')
+        if (y === 2 && x === 2) return blockToId(leftBlock)
+        if (y === 2 && x === 12) return blockToId('dirt')
+        return blockToId('air')
+      })
+      return {
+        ...base.world,
+        width,
+        height,
+        topologyKey: {},
+        cells: Uint8Array.from(cells),
+        surfaceHeights: Array(width).fill(1),
+        biomes: Array(width).fill('meadow'),
+        start: stockpilePos,
+        stockpile: stockpilePos,
+        buildings: [
+          {
+            ...base.world.buildings[0],
+            position: stockpilePos,
+            width: 1,
+            height: 1,
+          },
+        ],
+      }
+    }
+
+    const state: SimulationState = {
+      ...base,
+      safety: { ...base.safety, phase: 'operational' },
+      policy: {
+        ...base.policy,
+        workPreference: 'nearest',
+        materialPriority: { ...base.policy.materialPriority, iron: true },
+      },
+      world: makeWorld('dirt'),
+      dwarves: [
+        {
+          ...base.dwarves[0],
+          position: stockpilePos,
+          lastRole: 'dig',
+          lastWorkPosition: { x: 11, y: 2 },
+        },
+      ],
+    }
+
+    // Both faces are equidistant (5 walking cells); continuity keeps the miner on the right face.
+    expect(chooseTarget(state, state.dwarves[0])?.target).toEqual({
+      x: 12,
+      y: 2,
+    })
+
+    // A prioritized mineral on the opposite face still wins over the mild continuity bonus.
+    const oreState: SimulationState = {
+      ...state,
+      world: makeWorld('iron'),
+    }
+    expect(chooseTarget(oreState, oreState.dwarves[0])?.target).toEqual({
+      x: 2,
+      y: 2,
+    })
   })
 })

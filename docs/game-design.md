@@ -145,6 +145,15 @@ When it runs out of work, the usual planner sends the idle miners back to
 available faces. Existing access work retains priority. The colony can
 still plan new safe approaches for waiting miners while the main crew digs.
 
+**Role continuity.** Dwarves remember their most recent completed role and
+work position. Recent builders gain a mild affinity for nearby pending
+construction within the same priority tier, while idle miners yield nearby
+builds to an available recent builder when safe dig work exists (and still pick
+up construction whenever no recent builder is available). Recent miners likewise
+gain a mild locality bonus for exposed blocks near their last dig face without
+overriding directives, material priority, second-crew splitting, access work,
+or emergency recovery.
+
 ## Player directives
 
 - **Work:** nearest exposed, ore first, or deepest first.

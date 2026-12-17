@@ -91,6 +91,7 @@ export function advanceDig(
       return unchanged({ ...dwarf, task: idleTask() }, state.world)
     }
     const haulOrigin = safety.landing ?? dwarf.position
+    const lastWorkPosition = { x: target.x, y: target.y }
 
     // A straight-down dig drops the dwarf below its route to storage, so the
     // safety pass planned a return ladder. Mine first, then anchor it over a
@@ -102,6 +103,8 @@ export function advanceDig(
           position: haulOrigin,
           carrying: minedBlock,
           carryingCount: loadCount,
+          lastRole: 'dig',
+          lastWorkPosition,
           task: {
             kind: 'anchor',
             target: safety.ladderPosition,
@@ -132,6 +135,8 @@ export function advanceDig(
           position: haulOrigin,
           carrying: minedBlock,
           carryingCount: loadCount,
+          lastRole: 'dig',
+          lastWorkPosition,
           task: idleTask(),
         },
         world: clearCell(state.world, target),
@@ -169,6 +174,8 @@ export function advanceDig(
         position: haulOrigin,
         carrying: minedBlock,
         carryingCount: loadCount,
+        lastRole: 'dig',
+        lastWorkPosition,
         task: {
           kind: 'haul',
           target: haulTarget,

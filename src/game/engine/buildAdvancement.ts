@@ -176,7 +176,15 @@ export function advanceBuild(
         : undefined
 
   return {
-    dwarf: { ...dwarf, carrying: null, task: idleTask() },
+    dwarf: {
+      ...dwarf,
+      carrying: null,
+      lastRole: 'build',
+      lastWorkPosition: building
+        ? { x: building.position.x, y: building.position.y }
+        : { x: task.target.x, y: task.target.y },
+      task: idleTask(),
+    },
     world: completedState.world,
     minedBlock: null,
     constructionOrders: completedState.constructionOrders,

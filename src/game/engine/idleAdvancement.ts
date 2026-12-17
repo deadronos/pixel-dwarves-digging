@@ -2,21 +2,101 @@ import { reserveConstructionMaterials } from '../buildings'
 import { selectStorageDestination } from '../logistics'
 import { findPath } from '../pathfinding'
 import { carryCapacity } from '../progression'
-import type {
-  ConstructionOrder,
-  DwarfState,
-  Inventory,
-  SimulationState,
-} from '../types'
+import type { DwarfState, Inventory, SimulationState } from '../types'
 import { assignBuildTask } from './buildAdvancement'
 import type { AdvanceResult } from './recovery'
 import { attemptEmergencyRecovery, recoveryTask } from './recovery'
 import {
   chooseAccessTarget,
   chooseTarget,
+  distance,
   type TargetPlanningContext,
 } from './targeting'
-import { chooseBuildOrder, unchanged } from './tasks'
+import {
+  buildEffectiveDistance,
+  chooseBuildOrder,
+  constructionOrderRank,
+  unchanged,
+} from './tasks'
+
+function hasPendingIdleBuilder(
+  state: SimulationState,
+  dwarf: DwarfState,
+  orderId: string,
+  pathLength: number,
+): boolean {
+  if (dwarf.lastRole !== 'dig') return false
+  const myIndex = state.dwarves.findIndex(({ id }) => id === dwarf.id)
+  if (myIndex === -1) return false
+
+  return state.dwarves.slice(myIndex + 1).some((coworker) => {
+    if (
+      coworker.movement !== 'grounded' ||
+      coworker.carrying !== null ||
+      coworker.task.kind !== 'idle' ||
+      coworker.lastRole !== 'build'
+    ) {
+      return false
+    }
+    const coworkerBuild = chooseBuildOrder(state, coworker, orderId)
+    return coworkerBuild !== null && coworkerBuild.path.length <= pathLength + 2
+  })
+}
+
+function assignReservedBuild(
+  reservedState: SimulationState,
+  dwarf: DwarfState,
+  buildOrder: NonNullable<ReturnType<typeof chooseBuildOrder>>,
+): AdvanceResult {
+  return {
+    ...assignBuildTask(reservedState, dwarf, buildOrder),
+    inventory: reservedState.inventory,
+    constructionOrders: reservedState.constructionOrders,
+  }
+}
+
+function assignDigOrAccess(
+  state: SimulationState,
+  dwarf: DwarfState,
+  context?: TargetPlanningContext,
+): AdvanceResult | null {
+  const accessAssignment = chooseAccessTarget(state, dwarf, context)
+  if (accessAssignment) {
+    return {
+      dwarf: {
+        ...dwarf,
+        task: {
+          kind: 'dig',
+          target: accessAssignment.target,
+          path: accessAssignment.path,
+          progress: 0,
+          purpose: 'access',
+          accessRequestId: accessAssignment.requestId,
+        },
+      },
+      world: state.world,
+      minedBlock: null,
+    }
+  }
+
+  const assignment = chooseTarget(state, dwarf, context)
+  return assignment
+    ? {
+        dwarf: {
+          ...dwarf,
+          task: {
+            kind: 'dig',
+            target: assignment.target,
+            path: assignment.path,
+            progress: 0,
+            purpose: 'ordinary',
+          },
+        },
+        world: state.world,
+        minedBlock: null,
+      }
+    : null
+}
 
 export function advanceIdle(
   state: SimulationState,
@@ -81,14 +161,28 @@ export function advanceIdle(
   }
 
   const buildOrder = chooseBuildOrder(state, dwarf)
-  if (buildOrder) return assignBuildTask(state, dwarf, buildOrder)
+  if (buildOrder) {
+    if (
+      !hasPendingIdleBuilder(
+        state,
+        dwarf,
+        buildOrder.orderId,
+        buildOrder.path.length,
+      )
+    ) {
+      return assignBuildTask(state, dwarf, buildOrder)
+    }
+    const digFallback = assignDigOrAccess(state, dwarf, context)
+    if (digFallback) return digFallback
+    return assignBuildTask(state, dwarf, buildOrder)
+  }
 
   const ordersNeedingMaterials = state.constructionOrders
-    .filter((order) => {
+    .flatMap((order) => {
       const building = state.world.buildings.find(
         ({ id }) => id === order.buildingId,
       )
-      return (
+      const needsMaterial =
         building !== undefined &&
         (building.construction !== 'completed' ||
           order.reason === 'storage-upgrade') &&
@@ -99,18 +193,36 @@ export function advanceIdle(
           const reserved = order.reserved[key] ?? 0
           return delivered < required && reserved < required - delivered
         })
-      )
+      if (!needsMaterial || !building) return []
+      const rawDistance = distance(dwarf.position, building.position)
+      return [
+        {
+          order,
+          rawDistance,
+          effectiveDistance: buildEffectiveDistance(
+            dwarf,
+            building.position,
+            rawDistance,
+          ),
+        },
+      ]
     })
-    .sort((first, second) => {
-      const rank = (reason: ConstructionOrder['reason']) =>
-        reason === 'access'
-          ? 0
-          : reason === 'capacity' || reason === 'storage-upgrade'
-            ? 1
-            : 2
-      return rank(first.reason) - rank(second.reason)
-    })
-  for (const orderNeedingMaterials of ordersNeedingMaterials) {
+    .sort(
+      (first, second) =>
+        constructionOrderRank(first.order.reason) -
+          constructionOrderRank(second.order.reason) ||
+        first.effectiveDistance - second.effectiveDistance ||
+        first.rawDistance - second.rawDistance,
+    )
+
+  let deferredBuild:
+    | {
+        reservedState: SimulationState
+        buildOrder: NonNullable<ReturnType<typeof chooseBuildOrder>>
+      }
+    | undefined
+
+  for (const { order: orderNeedingMaterials } of ordersNeedingMaterials) {
     const reservedState = reserveConstructionMaterials(
       state,
       orderNeedingMaterials.id,
@@ -120,49 +232,31 @@ export function advanceIdle(
       dwarf,
       orderNeedingMaterials.id,
     )
-    if (reservedBuild) {
-      return {
-        ...assignBuildTask(reservedState, dwarf, reservedBuild),
-        inventory: reservedState.inventory,
-        constructionOrders: reservedState.constructionOrders,
-      }
+    if (!reservedBuild) continue
+    if (
+      hasPendingIdleBuilder(
+        reservedState,
+        dwarf,
+        reservedBuild.orderId,
+        reservedBuild.path.length,
+      )
+    ) {
+      deferredBuild ??= { reservedState, buildOrder: reservedBuild }
+      continue
     }
+    return assignReservedBuild(reservedState, dwarf, reservedBuild)
   }
 
-  const accessAssignment = chooseAccessTarget(state, dwarf, context)
-  if (accessAssignment) {
-    return {
-      dwarf: {
-        ...dwarf,
-        task: {
-          kind: 'dig',
-          target: accessAssignment.target,
-          path: accessAssignment.path,
-          progress: 0,
-          purpose: 'access',
-          accessRequestId: accessAssignment.requestId,
-        },
-      },
-      world: state.world,
-      minedBlock: null,
-    }
+  const digAssignment = assignDigOrAccess(state, dwarf, context)
+  if (digAssignment) return digAssignment
+
+  if (deferredBuild) {
+    return assignReservedBuild(
+      deferredBuild.reservedState,
+      dwarf,
+      deferredBuild.buildOrder,
+    )
   }
 
-  const assignment = chooseTarget(state, dwarf, context)
-  return assignment
-    ? {
-        dwarf: {
-          ...dwarf,
-          task: {
-            kind: 'dig',
-            target: assignment.target,
-            path: assignment.path,
-            progress: 0,
-            purpose: 'ordinary',
-          },
-        },
-        world: state.world,
-        minedBlock: null,
-      }
-    : unchanged(dwarf, state.world)
+  return unchanged(dwarf, state.world)
 }

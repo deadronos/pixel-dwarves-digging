@@ -158,6 +158,10 @@ export function isDwarf(
     isTask(value.task, width, height) &&
     (value.noProgressTicks === undefined ||
       isNonNegativeInteger(value.noProgressTicks)) &&
+    (value.lastRole === undefined ||
+      ['dig', 'build', 'haul'].includes(value.lastRole as string)) &&
+    (value.lastWorkPosition === undefined ||
+      isPosition(value.lastWorkPosition, width, height)) &&
     (value.carrying === null
       ? value.carryingCount === undefined
       : typeof value.carrying === 'string' &&
