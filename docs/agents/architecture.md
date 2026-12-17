@@ -54,14 +54,22 @@ connects the two.
   The HUD and ring use the same recovery selector
 - `src/components/colorMath.ts` — shared sRGB colour helpers (hex parsing,
   darken, mix) used by the sprite and terrain textures
-- `src/components/terrainTexture.ts` — fills the single terrain `DataTexture`:
-  three texels per cell, depth shading relative to each column's surface, a sky
-  gradient above the surface, darkened air inside tunnels, and lit edges on
-  every block face that touches air. Refilled only when `world` changes, never
-  per frame
+- `src/components/terrainTexture.ts` — fills and incrementally updates the
+  single terrain `DataTexture`: eight texels per cell, depth shading relative
+  to each column's surface, a biome-tinted sky gradient and distant silhouette
+  above the surface, carved stone-brick background walls inside tunnel air,
+  deterministic per-cell micro-textures (embedded ore nuggets in stone host
+  rock and soil/surface grain), and lit/shadowed edges on every block face
+  that touches air. Updates only dirty cells, their orthogonal neighbors, and
+  affected columns when cells change (falling back to full fill on initial
+  load, size, or seed/run changes), never per frame
+- `src/components/terrainMicroTextures.ts` — compiled 8×8 pixel micro-texture
+  patterns and allocation-free per-cell micro-palettes for solid soils,
+  surfaces, and mineral ore nuggets
 - `src/components/terrainShading.ts` — the shading maths behind that texture
-  (depth factor, sky and tunnel air, edge lighting) plus the `DEPTH_DARKEN`
-  budget `palette.test.ts` checks the shaded extremes against
+  (depth factor, sky/biome atmosphere, distant ridge silhouette, tunnel air,
+  edge lighting, deterministic cell hash) plus the `DEPTH_DARKEN` budget
+  `palette.test.ts` checks the shaded extremes against
 - `src/components/BuildingLayer.tsx` — finished buildings draw procedural
   pixel-art sprites (`buildingSprite.ts` holds the pure 12-texel-per-cell
   art, neighbor connection lookup and quantized storage fill maths); planned

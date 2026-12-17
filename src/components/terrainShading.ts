@@ -10,8 +10,8 @@ import { mixRgb, type Rgb } from './colorMath'
  * check the shaded extremes with exactly the same functions the renderer uses.
  */
 
-/** Texels per cell on each axis. Gives room for a one-texel lit edge. */
-export const TERRAIN_TEXELS_PER_CELL = 3
+/** Texels per cell on each axis. Gives room for 8x8 micro-textures and lit rims. */
+export const TERRAIN_TEXELS_PER_CELL = 8
 
 /** Cells below the local surface at which depth shading stops growing. */
 export const DEPTH_SATURATION_CELLS = 42
@@ -43,8 +43,24 @@ export const EDGE_BOTTOM_DARKEN = 0.12
 export const SKY_NEAR_COLOR: Rgb = [35, 42, 35]
 export const SKY_FAR_COLOR: Rgb = [22, 26, 28]
 
+/** Maximum biome accent tint blended into the sky at the horizon. */
+export const SKY_BIOME_TINT = 0.14
+
+/** Colour that distant horizon mountain silhouettes darken toward. */
+export const DISTANT_RIDGE_SHADOW: Rgb = [14, 17, 20]
+
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value))
+}
+
+/**
+ * Deterministic 32-bit integer hash for cell or texel coordinates.
+ * Pure and allocation-free so terrain micro-textures stay reproducible.
+ */
+export function cellHash(x: number, y: number): number {
+  let hash = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0
+  hash = Math.imul(hash ^ (hash >>> 13), 1274126177)
+  return (hash ^ (hash >>> 16)) >>> 0
 }
 
 /**
@@ -77,6 +93,42 @@ export function skyColorFor(
 ): Rgb {
   const t = skyHeight > 0 ? clamp01(heightAboveSurface / skyHeight) : 0
   return mixRgb(SKY_NEAR_COLOR, SKY_FAR_COLOR, t)
+}
+
+/**
+ * Sky colour tinted subtly toward the column's biome accent near the horizon,
+ * fading back into `SKY_FAR_COLOR` higher up so dwarves and buildings retain
+ * high contrast.
+ */
+export function skyColorForBiome(
+  heightAboveSurface: number,
+  skyHeight: number,
+  biomeAccent: Rgb | null,
+): Rgb {
+  const base = skyColorFor(heightAboveSurface, skyHeight)
+  if (!biomeAccent) return base
+  const t = skyHeight > 0 ? clamp01(heightAboveSurface / skyHeight) : 0
+  const horizonWeight = (1 - t) * (1 - t)
+  return mixRgb(base, biomeAccent, SKY_BIOME_TINT * horizonWeight)
+}
+
+/**
+ * World-space texel elevation of the distant horizon mountain silhouette at
+ * global texel column `texelX`. Returns -1 for shallow test worlds so tiny
+ * maps keep a pure sky gradient.
+ */
+export function distantRidgeTexelY(
+  texelX: number,
+  worldHeightCells: number,
+): number {
+  if (worldHeightCells < 16) return -1
+  const size = TERRAIN_TEXELS_PER_CELL
+  const base = worldHeightCells * 0.72 * size
+  const ridge =
+    Math.sin(texelX * 0.018) * (3.2 * size) +
+    Math.cos(texelX * 0.043 + 1.1) * (1.8 * size) +
+    Math.sin(texelX * 0.11 + 0.4) * (0.7 * size)
+  return Math.round(base + ridge)
 }
 
 /** Air inside a tunnel, darkened with the depth of the pocket. */

@@ -49,11 +49,13 @@ const TerrainLayer = memo(function TerrainLayer({ world }: TerrainLayerProps) {
   useEffect(() => () => texture.dispose(), [texture])
 
   useLayoutEffect(() => {
-    fillTerrainTexels(world, texture.image.data as Uint8Array)
-    texture.needsUpdate = true
-    // Texels are written directly, so demand rendering needs an explicit
-    // invalidation to pick up mined and generated blocks.
-    invalidate()
+    const update = fillTerrainTexels(world, texture.image.data as Uint8Array)
+    if (update.mode !== 'noop') {
+      texture.needsUpdate = true
+      // Texels are written directly, so demand rendering needs an explicit
+      // invalidation to pick up mined and generated blocks.
+      invalidate()
+    }
   }, [world, texture, invalidate])
 
   // z = 0 keeps the terrain beneath buildings (z >= 0.5) and dwarves (z = 1).
