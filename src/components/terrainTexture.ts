@@ -70,6 +70,19 @@ const BIOME_ACCENTS: Record<BiomeId, Rgb> = {
 
 // Reused across cells so the hot loop performs zero heap allocations.
 const CELL_PALETTE_SCRATCH = new Uint8Array(MICRO_PALETTE_STRIDE)
+const CELL_PALETTE_U32 = new Uint32Array(MICRO_PALETTE_STRIDE / 3)
+
+const IS_LITTLE_ENDIAN = (() => {
+  const probe = new Uint32Array(1)
+  probe[0] = 0x01020304
+  return new Uint8Array(probe.buffer)[0] === 0x04
+})()
+
+function packRgba(r: number, g: number, b: number): number {
+  return IS_LITTLE_ENDIAN
+    ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+    : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0
+}
 
 const TOP_LIGHT_K = Math.round(EDGE_TOP_LIGHTEN * 256)
 const SIDE_LIGHT_K = Math.round(EDGE_SIDE_LIGHTEN * 256)
@@ -89,6 +102,7 @@ type TerrainBufferState = {
   changedIndices: Int32Array
   dirtyColumns: Uint8Array
   dirtyCount: number
+  out32: Uint32Array | null
 }
 
 const bufferStates = new WeakMap<Uint8Array, TerrainBufferState>()
@@ -168,6 +182,7 @@ function renderSkyCell(
   cellX: number,
   cellY: number,
   out: Uint8Array,
+  out32: Uint32Array | null,
 ): void {
   const size = TERRAIN_TEXELS_PER_CELL
   const heightAboveSurface = cellY - surface
@@ -194,6 +209,14 @@ function renderSkyCell(
   const baseY = cellY * size
 
   if (height < 16) {
+    if (out32) {
+      const skyU32 = packRgba(sr, sg, sb)
+      for (let ty = 0; ty < size; ty += 1) {
+        const rowOffset = (baseY + ty) * texelsPerRow + baseX
+        out32.fill(skyU32, rowOffset, rowOffset + size)
+      }
+      return
+    }
     for (let ty = 0; ty < size; ty += 1) {
       const rowOffset = (baseY + ty) * texelsPerRow + baseX
       for (let tx = 0; tx < size; tx += 1) {
@@ -209,6 +232,38 @@ function renderSkyCell(
   const crestR = mixByte(sr, DISTANT_RIDGE_SHADOW[0], 0.12)
   const crestG = mixByte(sg, DISTANT_RIDGE_SHADOW[1], 0.12)
   const crestB = mixByte(sb, DISTANT_RIDGE_SHADOW[2], 0.12)
+
+  if (out32) {
+    const skyU32 = packRgba(sr, sg, sb)
+    const ridgeU32 = packRgba(ridgeR, ridgeG, ridgeB)
+    const crestU32 = packRgba(crestR, crestG, crestB)
+    const allowStars = heightAboveSurface >= 6
+    const starU32 = allowStars
+      ? packRgba(
+          Math.min(255, sr + 14),
+          Math.min(255, sg + 16),
+          Math.min(255, sb + 18),
+        )
+      : skyU32
+
+    for (let ty = 0; ty < size; ty += 1) {
+      const gy = baseY + ty
+      const rowOffset = gy * texelsPerRow + baseX
+      for (let tx = 0; tx < size; tx += 1) {
+        const gx = baseX + tx
+        const ridgeY = ridgeHeights[gx]
+        out32[rowOffset + tx] =
+          gy < ridgeY
+            ? ridgeU32
+            : gy === ridgeY
+              ? crestU32
+              : allowStars && (cellHash(gx, gy) & 511) === 0
+                ? starU32
+                : skyU32
+      }
+    }
+    return
+  }
 
   for (let ty = 0; ty < size; ty += 1) {
     const gy = baseY + ty
@@ -351,6 +406,7 @@ function renderSolidCell(
   cellX: number,
   cellY: number,
   out: Uint8Array,
+  out32: Uint32Array | null,
 ): void {
   const size = TERRAIN_TEXELS_PER_CELL
   const factor = depthFactorFor(depth)
@@ -378,6 +434,42 @@ function renderSolidCell(
 
   const baseX = cellX * size
   const baseY = cellY * size
+
+  if (out32 && !topEdge && !bottomEdge && !leftEdge && !rightEdge) {
+    for (let s = 0; s < CELL_PALETTE_U32.length; s += 1) {
+      const pOffset = s * 3
+      CELL_PALETTE_U32[s] = packRgba(
+        CELL_PALETTE_SCRATCH[pOffset],
+        CELL_PALETTE_SCRATCH[pOffset + 1],
+        CELL_PALETTE_SCRATCH[pOffset + 2],
+      )
+    }
+
+    if (!pattern) {
+      const fillU32 = CELL_PALETTE_U32[0]
+      for (let ty = 0; ty < size; ty += 1) {
+        const rowOffset = (baseY + ty) * texelsPerRow + baseX
+        out32.fill(fillU32, rowOffset, rowOffset + size)
+      }
+      return
+    }
+
+    for (let ty = 0; ty < size; ty += 1) {
+      const rowOffset = (baseY + ty) * texelsPerRow + baseX
+      const pyRow = (flipY ? size - 1 - ty : ty) * size
+      if (flipX) {
+        for (let tx = 0; tx < size; tx += 1) {
+          out32[rowOffset + tx] =
+            CELL_PALETTE_U32[pattern[pyRow + size - 1 - tx]]
+        }
+      } else {
+        for (let tx = 0; tx < size; tx += 1) {
+          out32[rowOffset + tx] = CELL_PALETTE_U32[pattern[pyRow + tx]]
+        }
+      }
+    }
+    return
+  }
 
   for (let ty = 0; ty < size; ty += 1) {
     // Texture row 0 is the bottom of the world, so texel row 0 is the cell's
@@ -410,7 +502,11 @@ function renderSolidCell(
         b = (b * (256 - SIDE_LIGHT_K) + 255 * SIDE_LIGHT_K + 128) >> 8
       }
 
-      writeTexel(out, (rowOffset + tx) * BYTES_PER_TEXEL, r, g, b)
+      if (out32) {
+        out32[rowOffset + tx] = packRgba(r, g, b)
+      } else {
+        writeTexel(out, (rowOffset + tx) * BYTES_PER_TEXEL, r, g, b)
+      }
     }
   }
 }
@@ -426,6 +522,7 @@ function renderCell(
   cellX: number,
   cellY: number,
   out: Uint8Array,
+  out32: Uint32Array | null,
 ): void {
   const id = cells[cellY * width + cellX]
   const surface = tops[cellX]
@@ -442,6 +539,7 @@ function renderCell(
         cellX,
         cellY,
         out,
+        out32,
       )
     } else {
       renderTunnelAirCell(depth, texelsPerRow, cellX, cellY, out)
@@ -459,6 +557,7 @@ function renderCell(
     cellX,
     cellY,
     out,
+    out32,
   )
 }
 
@@ -471,10 +570,15 @@ function computeRidgeHeights(height: number, outHeights: Int16Array): void {
 function createBufferState(
   world: TerrainWorldInput,
   totalCells: number,
+  out: Uint8Array,
 ): TerrainBufferState {
   const maxIncremental = Math.max(16, totalCells >> 2)
   const ridgeHeights = new Int16Array(world.width * TERRAIN_TEXELS_PER_CELL)
   computeRidgeHeights(world.height, ridgeHeights)
+  const out32 =
+    (out.byteOffset & 3) === 0 && (out.byteLength & 3) === 0
+      ? new Uint32Array(out.buffer, out.byteOffset, out.byteLength >>> 2)
+      : null
   return {
     width: world.width,
     height: world.height,
@@ -489,6 +593,7 @@ function createBufferState(
     changedIndices: new Int32Array(maxIncremental),
     dirtyColumns: new Uint8Array(world.width),
     dirtyCount: 0,
+    out32,
   }
 }
 
@@ -513,7 +618,7 @@ function runFullFill(
     existingState.width === width &&
     existingState.height === height
       ? existingState
-      : createBufferState(world, totalCells)
+      : createBufferState(world, totalCells, out)
 
   state.width = width
   state.height = height
@@ -541,6 +646,7 @@ function runFullFill(
         x,
         y,
         out,
+        state.out32,
       )
     }
   }
@@ -649,6 +755,7 @@ export function fillTerrainTexels(
       cx,
       cy,
       out,
+      state.out32,
     )
   }
   state.dirtyCount = 0
