@@ -28,6 +28,19 @@ typecheck but fails, or silently corrupts, at runtime.
   Inventory-only and planned-building changes must keep the old key.
 - **Save shape changes need a migration.** Bump `SAVE_VERSION`, add a step in
   `serialization/migrations.ts`, and test loading the previous version.
+- **Transient event feed is never persisted.** `src/game/events.ts` defines the
+  pure, JSON-compatible `SimulationEvent` union (`dig-hit`, `block-mined`,
+  `block-deposited`, `build-hit`, `building-completed`, `dwarf-landed`,
+  `shipment-dispatched`, `freight-transferred`, `workshop-produced`). Each
+  `stepSimulation(state, ticks)` call resets the feed at entry, accumulates
+  events across all ticks stepped in that call in chronological order, and
+  exposes them on `state.events` (using shared `EMPTY_EVENTS` when quiet).
+  `useGameStore` mirrors `simulation.events` onto `lastEvents` only when it
+  changes, and `newRun`, `resetProgress`, `prestige`, and `importSave` clear
+  both to `EMPTY_EVENTS` / `undefined`. `serializeState` omits `events` and
+  `parseSave` strips any stray `events`, so save schemas stay unchanged. Copy
+  any cached arrays (such as `findPath` output on `freight-transferred.path`)
+  before placing them in events.
 - **Performance budgets are guards.** A tick should take well under 100 ms
   so 4× speed keeps headroom for rendering. `*.performance.test.ts` enforce
   time budgets. Fix the slowdown; don't loosen the budget.

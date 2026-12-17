@@ -1,5 +1,6 @@
 import { canPlaceBuilding, consumeConstructionMaterial } from '../buildings'
 import { BUILD_TICKS_PER_MATERIAL, BUILDING_DEFINITIONS } from '../content'
+import type { SimulationEvent } from '../events'
 import { selectStorageDestination } from '../logistics'
 import { createTopologyKey, findPath } from '../pathfinding'
 import type { DwarfState, SimulationState } from '../types'
@@ -29,6 +30,7 @@ export function advanceAnchorBuild(
 
   const position = task.target
   const nextProgress = task.progress + 1
+  const buildingId = `emergency-ladder-${position.x}-${position.y}-${state.worldRevision}`
 
   if (nextProgress < BUILD_TICKS_PER_MATERIAL) {
     return {
@@ -36,6 +38,16 @@ export function advanceAnchorBuild(
       world: state.world,
       minedBlock: null,
       progressed: true,
+      events: [
+        {
+          type: 'build-hit',
+          tick: state.tick,
+          dwarfId: dwarf.id,
+          position: { x: position.x, y: position.y },
+          buildingId,
+          buildingType: 'ladder',
+        },
+      ],
     }
   }
 
@@ -52,7 +64,7 @@ export function advanceAnchorBuild(
     buildings: [
       ...consumed.world.buildings,
       {
-        id: `emergency-ladder-${position.x}-${position.y}-${state.worldRevision}`,
+        id: buildingId,
         type: 'ladder' as const,
         position,
         width: definition.width,
@@ -62,6 +74,15 @@ export function advanceAnchorBuild(
       },
     ],
     topologyKey: createTopologyKey(),
+  }
+  const completedEvent: SimulationEvent = {
+    type: 'building-completed',
+    tick: state.tick,
+    buildingId,
+    buildingType: 'ladder',
+    position: { x: position.x, y: position.y },
+    width: definition.width,
+    height: definition.height,
   }
   const carrying = dwarf.carrying
   const storage = carrying
@@ -82,6 +103,7 @@ export function advanceAnchorBuild(
       minedBlock: null,
       inventory: consumed.inventory,
       progressed: true,
+      events: [completedEvent],
     }
   }
 
@@ -102,5 +124,6 @@ export function advanceAnchorBuild(
     minedBlock: null,
     inventory: consumed.inventory,
     progressed: true,
+    events: [completedEvent],
   }
 }

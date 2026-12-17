@@ -1,6 +1,7 @@
 import { blockAt } from '../blocks'
 import { consumeConstructionMaterial } from '../buildings'
-import { DIG_DURATION } from '../content'
+import { DIG_DURATION, MINERAL_BLOCKS } from '../content'
+import type { SimulationEvent } from '../events'
 import { clearCell } from '../generation'
 import { assessDigSafety } from '../logistics'
 import { findPath } from '../pathfinding'
@@ -9,10 +10,41 @@ import {
   type DwarfState,
   type Inventory,
   indexFor,
+  type MineableBlockType,
+  type Position,
   type SimulationState,
 } from '../types'
 import type { AdvanceResult } from './recovery'
 import { idleTask, invalidateTask, unchanged } from './tasks'
+
+function digCompletionEvents(
+  tick: number,
+  dwarf: DwarfState,
+  target: Position,
+  block: MineableBlockType,
+  landing: Position,
+): SimulationEvent[] {
+  const events: SimulationEvent[] = [
+    {
+      type: 'block-mined',
+      tick,
+      dwarfId: dwarf.id,
+      position: { x: target.x, y: target.y },
+      block,
+      isMineral: MINERAL_BLOCKS.has(block),
+    },
+  ]
+  if (landing.y < dwarf.position.y) {
+    events.push({
+      type: 'dwarf-landed',
+      tick,
+      dwarfId: dwarf.id,
+      position: { x: landing.x, y: landing.y },
+      fallDistance: dwarf.position.y - landing.y,
+    })
+  }
+  return events
+}
 
 export function advanceDig(
   state: SimulationState,
@@ -81,6 +113,13 @@ export function advanceDig(
         world: clearCell(state.world, target),
         minedBlock,
         progressed: true,
+        events: digCompletionEvents(
+          state.tick,
+          dwarf,
+          target,
+          minedBlock,
+          haulOrigin,
+        ),
       }
     }
 
@@ -98,6 +137,13 @@ export function advanceDig(
         world: clearCell(state.world, target),
         minedBlock,
         progressed: true,
+        events: digCompletionEvents(
+          state.tick,
+          dwarf,
+          target,
+          minedBlock,
+          haulOrigin,
+        ),
       }
     }
 
@@ -142,6 +188,13 @@ export function advanceDig(
       minedBlock,
       inventory: safety.recoveryMaterial ? recoveryState.inventory : undefined,
       progressed: true,
+      events: digCompletionEvents(
+        state.tick,
+        dwarf,
+        target,
+        minedBlock,
+        haulOrigin,
+      ),
     }
   }
 
@@ -150,6 +203,17 @@ export function advanceDig(
     world: state.world,
     minedBlock: null,
     progressed: true,
+    events: [
+      {
+        type: 'dig-hit',
+        tick: state.tick,
+        dwarfId: dwarf.id,
+        position: { x: target.x, y: target.y },
+        block: minedBlock,
+        progress: nextProgress,
+        duration,
+      },
+    ],
   }
 }
 

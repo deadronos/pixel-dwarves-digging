@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { STARTER_DWARVES } from './content'
+import { EMPTY_EVENTS } from './events'
 import { createGameStore, GAME_STORAGE_KEY } from './state'
 
 beforeEach(() => {
@@ -467,4 +468,74 @@ it('keeps logistics directives and clears their ledgers when starting another mi
   expect(next.freight).toEqual({ enabled: true, moved: 0 })
   expect(next.workshop).toEqual({ enabled: true, produced: 0 })
   expect(next.secondCrew).toBe(true)
+})
+
+describe('store transient lastEvents lifecycle', () => {
+  it('exposes tick events via lastEvents, preserves reference stability on quiet updates, and clears on reset actions', () => {
+    const store = createGameStore('store-events-seed')
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+
+    // Stepping 4x collects events across all 4 ticks once dwarves reach diggable blocks.
+    store.getState().setSpeed(4)
+    let sawEvents = false
+    for (let step = 0; step < 15; step += 1) {
+      store.getState().tickSimulation()
+      if (store.getState().lastEvents.length > 0) {
+        sawEvents = true
+        break
+      }
+    }
+    expect(sawEvents).toBe(true)
+
+    // Unrelated state setters do not churn lastEvents reference identity.
+    const eventsBeforePolicy = store.getState().lastEvents
+    store.getState().setPolicy({ workPreference: 'ore-first' })
+    store.getState().setPaused(true)
+    expect(store.getState().lastEvents).toBe(eventsBeforePolicy)
+
+    // Quiet completed ticks collapse to EMPTY_EVENTS and stay referentially identical.
+    store.setState({
+      paused: false,
+      simulation: { ...store.getState().simulation, completed: true },
+    })
+    store.getState().tickSimulation()
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+    store.getState().tickSimulation()
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+
+    // Exporting save excludes transient events even if simulation.events is populated.
+    store.setState({
+      simulation: {
+        ...store.getState().simulation,
+        completed: false,
+        events: eventsBeforePolicy,
+      },
+      lastEvents: eventsBeforePolicy,
+    })
+    const exported = store.getState().exportSave()
+    expect(exported).not.toContain('"events"')
+
+    // importSave, newRun, resetProgress, and prestige all clear lastEvents and simulation.events.
+    expect(store.getState().importSave(exported)).toBe(true)
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+    expect(store.getState().simulation.events).toBeUndefined()
+
+    store.setState({ lastEvents: eventsBeforePolicy })
+    store.getState().newRun('store-events-new-run')
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+    expect(store.getState().simulation.events).toBeUndefined()
+
+    store.setState({
+      lastEvents: eventsBeforePolicy,
+      simulation: { ...store.getState().simulation, discoveredRelics: 1 },
+    })
+    expect(store.getState().prestige('relic')).toBe(true)
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+    expect(store.getState().simulation.events).toBeUndefined()
+
+    store.setState({ lastEvents: eventsBeforePolicy })
+    store.getState().resetProgress()
+    expect(store.getState().lastEvents).toBe(EMPTY_EVENTS)
+    expect(store.getState().simulation.events).toBeUndefined()
+  })
 })

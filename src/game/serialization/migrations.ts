@@ -86,7 +86,11 @@ function resolveCells(world: {
 
 export function migrateV1State(value: unknown): SimulationState | null {
   if (!isRecord(value)) return null
-  const { saveStatus: _straySaveStatus, ...cleanValue } = value
+  const {
+    saveStatus: _straySaveStatus,
+    events: _strayEvents,
+    ...cleanValue
+  } = value
   const world = cleanValue.world
   if (
     !isRecord(world) ||
@@ -179,6 +183,7 @@ export function normalizeV3State(
   }
   const {
     saveStatus: _straySaveStatus,
+    events: _strayEvents,
     shipments,
     freight,
     workshop,

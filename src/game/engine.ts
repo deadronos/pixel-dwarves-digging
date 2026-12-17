@@ -6,6 +6,7 @@ import { deriveSafetyObservation } from './engine/safetyObservation'
 import { transitionSafety } from './engine/safetyState'
 import { createTargetPlanningContext } from './engine/targeting'
 import { releaseBuildReservation } from './engine/tasks'
+import { EMPTY_EVENTS, type SimulationEvent } from './events'
 import {
   planStorageConstruction,
   recoverStaleAccessOrders,
@@ -16,10 +17,16 @@ import { dispatchSurplus } from './logistics/shipments'
 import { advanceWorkshop } from './logistics/workshop'
 import { cloneInventory, type SimulationState } from './types'
 
-function stepOnce(state: SimulationState): SimulationState {
+function stepOnce(
+  state: SimulationState,
+  events: SimulationEvent[],
+): SimulationState {
   if (state.completed) return { ...state, tick: state.tick + 1 }
 
-  const suppliedState = advanceFreight(advanceWorkshop(dispatchSurplus(state)))
+  const suppliedState = advanceFreight(
+    advanceWorkshop(dispatchSurplus(state, events), events),
+    events,
+  )
   const recoveredState = recoverStaleAccessOrders(
     recoverStaleStorageOrders(suppliedState),
   )
@@ -41,6 +48,18 @@ function stepOnce(state: SimulationState): SimulationState {
   for (let index = 0; index < state.dwarves.length; index += 1) {
     const previousDwarf = nextState.dwarves[index]
     const settled = settleDwarf(nextState.world, nextState.dwarves[index])
+    if (
+      settled.movement === 'falling' &&
+      previousDwarf.position.y > settled.position.y
+    ) {
+      events.push({
+        type: 'dwarf-landed',
+        tick: nextState.tick,
+        dwarfId: settled.id,
+        position: { x: settled.position.x, y: settled.position.y },
+        fallDistance: previousDwarf.position.y - settled.position.y,
+      })
+    }
     if (previousDwarf.task.kind === 'build' && settled.task.kind !== 'build') {
       nextState.constructionOrders = releaseBuildReservation(
         nextState.constructionOrders,
@@ -78,6 +97,9 @@ function stepOnce(state: SimulationState): SimulationState {
       nextState.inventory[advanced.depositedBlock] +=
         advanced.depositedCount ?? 1
     }
+    if (advanced.events) {
+      events.push(...advanced.events)
+    }
   }
 
   const observation = deriveSafetyObservation(nextState)
@@ -106,9 +128,13 @@ export function stepSimulation(
   state: SimulationState,
   ticks = 1,
 ): SimulationState {
+  const events: SimulationEvent[] = []
   let current = state
   for (let index = 0; index < ticks; index += 1) {
-    current = stepOnce(current)
+    current = stepOnce(current, events)
   }
-  return current
+  return {
+    ...current,
+    events: events.length > 0 ? events : EMPTY_EVENTS,
+  }
 }

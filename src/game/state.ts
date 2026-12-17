@@ -5,6 +5,7 @@ import {
   STARTER_STONE_SUPPLY,
 } from './content'
 import { stepSimulation } from './engine'
+import { EMPTY_EVENTS, type SimulationEvent } from './events'
 import { generateWorld, randomStarterSeed } from './generation'
 import {
   canPrestige,
@@ -52,6 +53,7 @@ export type SaveStatus =
 
 export type GameStore = {
   simulation: SimulationState
+  lastEvents: readonly SimulationEvent[]
   paused: boolean
   speed: SimulationSpeed
   dynamicCameraEnabled: boolean
@@ -167,6 +169,7 @@ export function createGameStore(
 
   const store = create<GameStore>((set, get) => ({
     simulation: createInitialSimulation(seed),
+    lastEvents: EMPTY_EVENTS,
     paused: false,
     speed: 1,
     dynamicCameraEnabled: true,
@@ -248,6 +251,7 @@ export function createGameStore(
       const current = get()
       if (current.paused) return
       const simulation = stepSimulation(current.simulation, current.speed)
+      const lastEvents = simulation.events ?? EMPTY_EVENTS
       const autosaved =
         Math.floor(simulation.tick / AUTOSAVE_INTERVAL_TICKS) >
         Math.floor(current.simulation.tick / AUTOSAVE_INTERVAL_TICKS)
@@ -268,13 +272,19 @@ export function createGameStore(
       } else {
         fields = { saveStatus: 'DIRTY', saveError: null }
       }
-      // Only touch saveStatus when it changes, so selectors on it stay quiet.
-      set(
-        fields.saveStatus === current.saveStatus &&
-          fields.saveError === current.saveError
-          ? { simulation }
-          : { simulation, ...fields },
-      )
+      // Only touch lastEvents or saveStatus when they change, so selectors stay quiet.
+      const patch: Partial<GameStore> = { simulation }
+      if (lastEvents !== current.lastEvents) {
+        patch.lastEvents = lastEvents
+      }
+      if (
+        fields.saveStatus !== current.saveStatus ||
+        fields.saveError !== current.saveError
+      ) {
+        patch.saveStatus = fields.saveStatus
+        patch.saveError = fields.saveError
+      }
+      set(patch)
     },
     startSimulation: () => {
       if (intervalId) return
@@ -324,6 +334,7 @@ export function createGameStore(
       const saved = writeLocalSave(result.state)
       set({
         simulation: result.state,
+        lastEvents: EMPTY_EVENTS,
         ...saveFields(
           saved,
           result.recoveredAccessOrders && result.recoveredAccessOrders > 0
@@ -347,19 +358,31 @@ export function createGameStore(
         ...resetRunLogistics(current),
       }
       const saved = writeLocalSave(simulation)
-      set({ simulation, ...saveFields(saved, 'NEW RUN') })
+      set({
+        simulation,
+        lastEvents: EMPTY_EVENTS,
+        ...saveFields(saved, 'NEW RUN'),
+      })
     },
     resetProgress: () => {
       const simulation = createInitialSimulation(randomStarterSeed())
       const saved = writeLocalSave(simulation)
-      set({ simulation, ...saveFields(saved, 'RESET') })
+      set({
+        simulation,
+        lastEvents: EMPTY_EVENTS,
+        ...saveFields(saved, 'RESET'),
+      })
     },
     prestige: (mode) => {
       const current = get().simulation
       if (!canPrestige(current, mode)) return false
       const simulation = startPrestige(current, mode)
       const saved = writeLocalSave(simulation)
-      set({ simulation, ...saveFields(saved, 'PRESTIGED') })
+      set({
+        simulation,
+        lastEvents: EMPTY_EVENTS,
+        ...saveFields(saved, 'PRESTIGED'),
+      })
       return true
     },
     buyUpgrade: (upgrade) => {

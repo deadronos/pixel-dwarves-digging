@@ -1,8 +1,33 @@
 import { canCompleteConstruction, completeConstruction } from '../buildings'
 import { BUILD_TICKS_PER_MATERIAL } from '../content'
-import type { DwarfState, Inventory, SimulationState } from '../types'
+import type { SimulationEvent } from '../events'
+import type {
+  BuildingState,
+  DwarfState,
+  Inventory,
+  SimulationState,
+} from '../types'
 import type { AdvanceResult } from './recovery'
 import { idleTask, invalidateTask, samePosition, unchanged } from './tasks'
+
+function buildHitEvents(
+  tick: number,
+  dwarfId: string,
+  building: BuildingState | undefined,
+): SimulationEvent[] | undefined {
+  return building
+    ? [
+        {
+          type: 'build-hit',
+          tick,
+          dwarfId,
+          position: { x: building.position.x, y: building.position.y },
+          buildingId: building.id,
+          buildingType: building.type,
+        },
+      ]
+    : undefined
+}
 
 /**
  * A site is planned until a builder starts work on it. Walking up to it is not
@@ -93,6 +118,9 @@ export function advanceBuild(
     return invalidateTask(state, dwarf)
   }
 
+  const building = state.world.buildings.find(
+    (candidate) => candidate.id === order.buildingId,
+  )
   const delivered = (order.delivered[material] ?? 0) + 1
   const nextProgress = task.progress + 1
 
@@ -103,6 +131,7 @@ export function advanceBuild(
       world: beginConstruction(state, order.buildingId),
       minedBlock: null,
       progressed: true,
+      events: buildHitEvents(state.tick, dwarf.id, building),
     }
   }
 
@@ -118,15 +147,33 @@ export function advanceBuild(
       : candidate,
   )
   const updatedState = { ...state, constructionOrders }
-  const completedState = Object.entries(order.required).every(
+  const completed = Object.entries(order.required).every(
     ([requiredMaterial, requiredAmount]) =>
       (requiredMaterial === material
         ? delivered
         : (order.delivered[requiredMaterial as keyof Inventory] ?? 0)) >=
       (requiredAmount ?? 0),
   )
+  const completedState = completed
     ? completeConstruction(updatedState, order.id)
     : updatedState
+  const didComplete = completed && completedState !== updatedState
+  const events: SimulationEvent[] | undefined =
+    didComplete && building
+      ? [
+          {
+            type: 'building-completed',
+            tick: state.tick,
+            buildingId: building.id,
+            buildingType: building.type,
+            position: { x: building.position.x, y: building.position.y },
+            width: building.width,
+            height: building.height,
+          },
+        ]
+      : !didComplete
+        ? buildHitEvents(state.tick, dwarf.id, building)
+        : undefined
 
   return {
     dwarf: { ...dwarf, carrying: null, task: idleTask() },
@@ -134,5 +181,6 @@ export function advanceBuild(
     minedBlock: null,
     constructionOrders: completedState.constructionOrders,
     progressed: true,
+    events,
   }
 }

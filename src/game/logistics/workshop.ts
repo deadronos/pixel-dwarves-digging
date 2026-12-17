@@ -1,4 +1,5 @@
 import { COMMON_BUILDING_MATERIALS } from '../content'
+import type { SimulationEvent } from '../events'
 import type {
   BuildingState,
   CommonBuildingMaterial,
@@ -117,7 +118,10 @@ export function getWorkshopStatus(state: SimulationState): WorkshopStatus {
   }
 }
 
-export function advanceWorkshop(state: SimulationState): SimulationState {
+export function advanceWorkshop(
+  state: SimulationState,
+  events?: SimulationEvent[],
+): SimulationState {
   const workshop = state.workshop
   if (
     !workshop?.enabled ||
@@ -139,6 +143,15 @@ export function advanceWorkshop(state: SimulationState): SimulationState {
   const inventory = { ...state.inventory }
   inventory[input] -= WORKSHOP_INPUT_AMOUNT
   inventory.stone += WORKSHOP_OUTPUT_AMOUNT
+  events?.push({
+    type: 'workshop-produced',
+    tick: state.tick + 1,
+    position: { x: site.position.x, y: site.position.y },
+    buildingId: site.id,
+    input,
+    inputCount: WORKSHOP_INPUT_AMOUNT,
+    outputCount: WORKSHOP_OUTPUT_AMOUNT,
+  })
   return {
     ...state,
     workshop: { ...workshop, produced: workshop.produced + 1 },

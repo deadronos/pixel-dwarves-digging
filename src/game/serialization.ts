@@ -14,11 +14,15 @@ export type SaveParseResult =
   | { error: string }
 
 export function serializeState(state: SimulationState): string {
+  const { events: _events, ...persistedState } = state
   const save: SerializedSave = {
     schemaVersion: SAVE_VERSION,
     state: {
-      ...state,
-      world: { ...state.world, cells: encodeCells(state.world.cells) },
+      ...persistedState,
+      world: {
+        ...persistedState.world,
+        cells: encodeCells(persistedState.world.cells),
+      },
     },
   }
   return JSON.stringify(save)
