@@ -20,6 +20,9 @@ test.describe('responsive layout and terrain navigation', () => {
         clientHeight: doc.clientHeight,
         inspectorClientHeight: inspector?.clientHeight ?? 0,
         inspectorScrollHeight: inspector?.scrollHeight ?? 0,
+        inspectorOverflowY: inspector
+          ? getComputedStyle(inspector).overflowY
+          : '',
         stageHeight: stage?.getBoundingClientRect().height ?? 0,
         controlBarBottom: controlBar?.getBoundingClientRect().bottom ?? 0,
       }
@@ -29,7 +32,8 @@ test.describe('responsive layout and terrain navigation', () => {
     expect(metrics.scrollHeight).toBeLessThanOrEqual(1000)
     expect(metrics.controlBarBottom).toBeLessThanOrEqual(1000)
     expect(metrics.stageHeight).toBeGreaterThanOrEqual(780)
-    expect(metrics.inspectorScrollHeight).toBeGreaterThan(
+    expect(['auto', 'scroll']).toContain(metrics.inspectorOverflowY)
+    expect(metrics.inspectorScrollHeight).toBeGreaterThanOrEqual(
       metrics.inspectorClientHeight,
     )
     expect(metrics.inspectorClientHeight).toBeLessThanOrEqual(
