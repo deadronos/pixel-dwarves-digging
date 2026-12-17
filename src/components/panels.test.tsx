@@ -2,27 +2,41 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_PROGRESS_TICK_LIMIT, STARTER_DWARVES } from '../game/content'
+import { EMPTY_EVENTS } from '../game/events'
 import { createInitialSimulation, useGameStore } from '../game/state'
 import ControlBar from './ControlBar'
 import Hud from './Hud'
 import Inspector from './Inspector'
 import SettingsModal from './SettingsModal'
+import SoundController from './SoundController'
+import type { SoundEngine } from './soundEngine'
+import {
+  DEFAULT_SOUND_VOLUME,
+  SOUND_STORAGE_KEY,
+  useSoundStore,
+} from './soundPreferences'
 
 describe('live UI panel components', () => {
   let container: HTMLDivElement | null = null
   let root: Root | null = null
 
   beforeEach(() => {
+    window.localStorage.clear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
     useGameStore.setState({
       simulation: createInitialSimulation('panel-test-seed'),
+      lastEvents: EMPTY_EVENTS,
       paused: false,
       speed: 1,
       dynamicCameraEnabled: true,
       saveStatus: 'SAVED',
       saveError: null,
+    })
+    useSoundStore.setState({
+      soundEnabled: false,
+      soundVolume: DEFAULT_SOUND_VOLUME,
     })
   })
 
@@ -428,5 +442,156 @@ describe('live UI panel components', () => {
     expect(container?.textContent).toContain(
       'Route disconnected: waiting for a walking route to the main stockpile.',
     )
+  })
+
+  it('toggles opt-in audio from Hud and persists preference in localStorage', () => {
+    act(() => {
+      root?.render(<Hud />)
+    })
+
+    const audioBtn =
+      container?.querySelector<HTMLButtonElement>('.audio-toggle-btn')
+    expect(audioBtn).not.toBeNull()
+    expect(audioBtn?.getAttribute('aria-label')).toBe('Unmute sound')
+    expect(audioBtn?.getAttribute('aria-pressed')).toBe('false')
+    expect(useSoundStore.getState().soundEnabled).toBe(false)
+
+    act(() => {
+      audioBtn?.click()
+    })
+
+    expect(useSoundStore.getState().soundEnabled).toBe(true)
+    expect(audioBtn?.getAttribute('aria-label')).toBe('Mute sound')
+    expect(audioBtn?.getAttribute('aria-pressed')).toBe('true')
+    expect(
+      JSON.parse(window.localStorage.getItem(SOUND_STORAGE_KEY) ?? '{}'),
+    ).toEqual({
+      enabled: true,
+      volume: DEFAULT_SOUND_VOLUME,
+    })
+
+    act(() => {
+      audioBtn?.click()
+    })
+
+    expect(useSoundStore.getState().soundEnabled).toBe(false)
+    expect(audioBtn?.getAttribute('aria-label')).toBe('Unmute sound')
+    expect(audioBtn?.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('syncs SettingsModal audio toggle and volume slider with Hud and localStorage', () => {
+    act(() => {
+      root?.render(<Hud />)
+    })
+
+    const gearBtn = container?.querySelector<HTMLButtonElement>('.gear-btn')
+    act(() => {
+      gearBtn?.click()
+    })
+
+    expect(container?.textContent).toContain('AUDIO')
+    const soundCheckbox = container?.querySelector<HTMLInputElement>(
+      'input[name="sound-enabled"]',
+    )
+    const volumeSlider = container?.querySelector<HTMLInputElement>(
+      'input[name="sound-volume"]',
+    )
+    expect(soundCheckbox?.checked).toBe(false)
+    expect(volumeSlider?.value).toBe('60')
+
+    act(() => {
+      soundCheckbox?.click()
+    })
+    expect(useSoundStore.getState().soundEnabled).toBe(true)
+    expect(
+      container
+        ?.querySelector<HTMLButtonElement>('.audio-toggle-btn')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true')
+
+    act(() => {
+      if (volumeSlider) {
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )?.set
+        setter?.call(volumeSlider, '35')
+        volumeSlider.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+    })
+    expect(useSoundStore.getState().soundVolume).toBe(0.35)
+    expect(container?.textContent).toContain('35%')
+    expect(
+      JSON.parse(window.localStorage.getItem(SOUND_STORAGE_KEY) ?? '{}'),
+    ).toEqual({
+      enabled: true,
+      volume: 0.35,
+    })
+  })
+
+  it('drives SoundController from lastEvents only when enabled and unpaused, and disposes on unmount', () => {
+    let running = false
+    const engine: SoundEngine = {
+      isSupported: () => true,
+      isRunning: () => running,
+      unlock: vi.fn(() => {
+        running = true
+        return true
+      }),
+      setVolume: vi.fn(),
+      playCues: vi.fn((cues) => cues.length),
+      dispose: vi.fn(() => {
+        running = false
+      }),
+    }
+
+    act(() => {
+      root?.render(<SoundController engine={engine} />)
+    })
+
+    const digEvents = [
+      {
+        type: 'dig-hit' as const,
+        tick: 1,
+        dwarfId: 'dwarf-1',
+        position: { x: 4, y: 10 },
+        block: 'stone' as const,
+        progress: 1,
+        duration: 3,
+      },
+    ]
+
+    // Disabled by default -> silent.
+    act(() => {
+      useGameStore.setState({ lastEvents: digEvents })
+    })
+    expect(engine.playCues).not.toHaveBeenCalled()
+
+    // Enabled + paused -> silent.
+    act(() => {
+      useSoundStore.getState().setSoundEnabled(true)
+      useGameStore.setState({
+        paused: true,
+        lastEvents: [{ ...digEvents[0], tick: 2 }],
+      })
+    })
+    expect(engine.playCues).not.toHaveBeenCalled()
+
+    // Enabled + unpaused -> plays cues.
+    act(() => {
+      useGameStore.setState({
+        paused: false,
+        lastEvents: [{ ...digEvents[0], tick: 3 }],
+      })
+    })
+    expect(engine.unlock).toHaveBeenCalled()
+    expect(engine.playCues).toHaveBeenCalledTimes(1)
+
+    // Unmount disposes the engine.
+    act(() => {
+      root?.unmount()
+    })
+    root = null
+    expect(engine.dispose).toHaveBeenCalledTimes(1)
   })
 })

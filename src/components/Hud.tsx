@@ -9,6 +9,8 @@ import { type RecoveryWait, selectHudViewModel } from '../game/selectors'
 import { useGameStore } from '../game/state'
 import type { Inventory, MineableBlockType, Position } from '../game/types'
 import SettingsModal from './SettingsModal'
+import { sharedSoundEngine } from './soundEngine'
+import { useSoundStore } from './soundPreferences'
 
 const MATERIALS = MINEABLE_BLOCKS.filter((block) => !MINERAL_BLOCKS.has(block))
 const MINERALS = MINEABLE_BLOCKS.filter((block) => MINERAL_BLOCKS.has(block))
@@ -53,6 +55,43 @@ function InventoryGroup({
   )
 }
 
+function AudioGlyph({ enabled }: { enabled: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M2.5 6H5.5L9 3V13L5.5 10H2.5V6Z" fill="currentColor" />
+      {enabled ? (
+        <>
+          <path
+            d="M11 5.5C11.9 6.3 12.4 7.1 12.4 8C12.4 8.9 11.9 9.7 11 10.5"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="square"
+          />
+          <path
+            d="M12.8 3.8C14.1 5 14.8 6.4 14.8 8C14.8 9.6 14.1 11 12.8 12.2"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="square"
+          />
+        </>
+      ) : (
+        <path
+          d="M11 5.5L14.5 10.5M14.5 5.5L11 10.5"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="square"
+        />
+      )}
+    </svg>
+  )
+}
+
 type HudProps = {
   dynamicCameraPaused?: boolean
   onLocateRecovery?: (position: Position) => void
@@ -66,7 +105,17 @@ export default function Hud({
   const speed = useGameStore((state) => state.speed)
   const saveStatus = useGameStore((state) => state.saveStatus)
   const hud = useGameStore(selectHudViewModel)
+  const soundEnabled = useSoundStore((state) => state.soundEnabled)
+  const setSoundEnabled = useSoundStore((state) => state.setSoundEnabled)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+
+  const handleToggleSound = () => {
+    const nextEnabled = !soundEnabled
+    if (nextEnabled) {
+      sharedSoundEngine.unlock()
+    }
+    setSoundEnabled(nextEnabled)
+  }
 
   return (
     <header className="hud">
@@ -86,15 +135,31 @@ export default function Hud({
             <span className="status-chip">{hud.statusChip}</span>
             <span className="save-state">{saveStatus}</span>
           </div>
-          <button
-            type="button"
-            className="gear-btn"
-            onClick={() => setIsSettingsOpen(true)}
-            aria-label="Open settings"
-            title="Settings"
-          >
-            ⚙
-          </button>
+          <div className="hud-actions">
+            <button
+              type="button"
+              className={`hud-icon-btn audio-toggle-btn${soundEnabled ? ' is-active' : ''}`}
+              onClick={handleToggleSound}
+              aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
+              aria-pressed={soundEnabled}
+              title={
+                soundEnabled
+                  ? 'Sound on (click to mute)'
+                  : 'Sound off (click to unmute)'
+              }
+            >
+              <AudioGlyph enabled={soundEnabled} />
+            </button>
+            <button
+              type="button"
+              className="gear-btn"
+              onClick={() => setIsSettingsOpen(true)}
+              aria-label="Open settings"
+              title="Settings"
+            >
+              ⚙
+            </button>
+          </div>
         </div>
       </div>
 

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import ControlBar from './components/ControlBar'
 import Hud from './components/Hud'
 import Inspector from './components/Inspector'
+import SoundController from './components/SoundController'
 import { useGameStore } from './game/state'
 import type { Position } from './game/types'
 
@@ -59,6 +60,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
+      <SoundController />
       <Hud
         dynamicCameraPaused={dynamicCameraPaused}
         onLocateRecovery={(position) => setRecoveryFocus({ ...position })}

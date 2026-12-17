@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../game/state'
+import { sharedSoundEngine } from './soundEngine'
+import { useSoundStore } from './soundPreferences'
 
 const REVOKE_DELAY_MS = 1000
 // Saves are ~21KB fresh; 5MB leaves generous headroom while keeping a
@@ -51,6 +53,10 @@ export default function SettingsModal({
   const resetProgress = useGameStore((state) => state.resetProgress)
   const seed = useGameStore((state) => state.simulation.world.seed)
   const runNumber = useGameStore((state) => state.simulation.world.runNumber)
+  const soundEnabled = useSoundStore((state) => state.soundEnabled)
+  const soundVolume = useSoundStore((state) => state.soundVolume)
+  const setSoundEnabled = useSoundStore((state) => state.setSoundEnabled)
+  const setSoundVolume = useSoundStore((state) => state.setSoundVolume)
 
   const previouslyFocusedRef = useRef<HTMLElement | null>(null)
 
@@ -179,6 +185,56 @@ export default function SettingsModal({
           </div>
           <p className="setting-description">
             Smoothly pans and centers on active mining fronts during excavation.
+          </p>
+        </section>
+
+        <section className="modal-section">
+          <h3 className="modal-section-title">AUDIO</h3>
+          <div className="setting-row">
+            <label className="dynamic-camera-toggle">
+              <input
+                type="checkbox"
+                name="sound-enabled"
+                checked={soundEnabled}
+                onChange={(event) => {
+                  const nextEnabled = event.target.checked
+                  if (nextEnabled) {
+                    sharedSoundEngine.unlock()
+                  }
+                  setSoundEnabled(nextEnabled)
+                }}
+              />
+              PROCEDURAL FOLEY
+            </label>
+          </div>
+          <div className="setting-row volume-row">
+            <label className="volume-label" htmlFor="sound-volume-slider">
+              VOLUME
+            </label>
+            <input
+              id="sound-volume-slider"
+              name="sound-volume"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(soundVolume * 100)}
+              onChange={(event) => {
+                const nextVolume = Number(event.target.value) / 100
+                if (soundEnabled) {
+                  sharedSoundEngine.unlock()
+                }
+                setSoundVolume(nextVolume)
+              }}
+              className="volume-slider"
+            />
+            <span className="volume-value">
+              {Math.round(soundVolume * 100)}%
+            </span>
+          </div>
+          <p className="setting-description">
+            Zero-asset synthesized pickaxe, crumble, and workshop cues. Off by
+            default.
           </p>
         </section>
 
