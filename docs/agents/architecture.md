@@ -22,9 +22,12 @@ connects the two.
 - `src/game/logistics.ts` — public logistics API; `logistics/` has storage,
   access, safety, expansion, shipments, depot freight and local workshops
 - `src/game/buildings.ts` — building footprints, support and construction
-- `src/game/progression.ts` — prestige and permanent upgrades
-- `src/game/serialization.ts` — versioned save envelope; `serialization/` has
-  migrations and validation
+- `src/game/progression.ts` — scaling prestige upgrades, level caps, prestige
+  rewards, and capped deterministic offline catch-up
+- `src/game/relics.ts` — deterministic named relic catalog and inscriptions
+  derived from `(seed, runNumber, index)`
+- `src/game/serialization.ts` — versioned save envelope (`savedAt` metadata);
+  `serialization/` has migrations and validation
 - `src/game/state.ts` — Zustand store, 100 ms tick timer, `lastEvents` feed, local
   persistence
 - `src/game/selectors.ts` — cached view models for the HUD and Inspector

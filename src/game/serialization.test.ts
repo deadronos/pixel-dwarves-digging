@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { blockToId, cellsFromBlocks, encodeCells, idToBlock } from './blocks'
 import { getPrimaryStockpile } from './buildings'
 import { stepSimulation } from './engine'
-import { parseSave, SAVE_VERSION, serializeState } from './serialization'
+import {
+  parseSave,
+  parseSaveWithMetadata,
+  SAVE_VERSION,
+  serializeState,
+} from './serialization'
 import { createInitialSimulation } from './state'
 import { EMPTY_INVENTORY, type SimulationState } from './types'
 
@@ -671,14 +676,44 @@ describe('serialization', () => {
     }
   })
 
-  it('writes schema seven with compact base64 cells and no per-cell biome', () => {
+  it('writes schema eight with compact base64 cells and no per-cell biome', () => {
     const original = makeState()
     const parsed = JSON.parse(serializeState(original))
 
     expect(parsed.schemaVersion).toBe(SAVE_VERSION)
-    expect(SAVE_VERSION).toBe(7)
+    expect(SAVE_VERSION).toBe(8)
     expect(parsed.state.world.cells).toBe(encodeCells(original.world.cells))
     expect(typeof parsed.state.world.cells).toBe('string')
+  })
+
+  it('round-trips optional savedAt metadata and preserves backward compatibility with schema 7', () => {
+    const original = makeState()
+    const savedAt = 1_750_000_000_000
+    const withTimestamp = serializeState(original, savedAt)
+    expect(parseSave(withTimestamp)).toEqual({ state: original })
+    expect(parseSaveWithMetadata(withTimestamp)).toEqual({
+      state: original,
+      savedAt,
+    })
+
+    const schema7Payload = JSON.parse(serializeState(original)) as {
+      schemaVersion: number
+      state: Record<string, unknown>
+    }
+    schema7Payload.schemaVersion = 7
+    expect(parseSaveWithMetadata(JSON.stringify(schema7Payload))).toEqual({
+      state: original,
+    })
+
+    // Corrupt or negative savedAt is ignored rather than breaking save loading.
+    const negativeTimestamp = JSON.stringify({
+      ...schema7Payload,
+      schemaVersion: SAVE_VERSION,
+      savedAt: -500,
+    })
+    expect(parseSaveWithMetadata(negativeTimestamp)).toEqual({
+      state: original,
+    })
   })
 
   it('round-trips a generated world byte for byte', () => {
@@ -702,7 +737,7 @@ describe('serialization', () => {
     expect(result).toEqual({ state: original })
     if ('state' in result) {
       expect(result.state.world.cells).toBeInstanceOf(Uint8Array)
-      expect(JSON.parse(serializeState(result.state)).schemaVersion).toBe(7)
+      expect(JSON.parse(serializeState(result.state)).schemaVersion).toBe(8)
     }
   })
 

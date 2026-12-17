@@ -8,7 +8,11 @@ import {
   WORKSHOP_INTERVAL_TICKS,
   WORKSHOP_OUTPUT_AMOUNT,
 } from '../game/logistics/workshop'
-import { UPGRADE_COSTS } from '../game/progression'
+import {
+  getUpgradeCost,
+  isUpgradeMaxed,
+  UPGRADE_MAX_LEVELS,
+} from '../game/progression'
 import { selectInspectorViewModel } from '../game/selectors'
 import { SIMULATION_TICK_MS, useGameStore } from '../game/state'
 import type { PrestigeMode, ShipmentMode, UpgradeLevels } from '../game/types'
@@ -291,7 +295,13 @@ export default function Inspector() {
 
   const canAffordAnyUpgrade = (
     Object.keys(UPGRADE_LABELS) as Array<keyof UpgradeLevels>
-  ).some((upgrade) => inspector.prestige.currency >= UPGRADE_COSTS[upgrade])
+  ).some((upgrade) => {
+    const level = inspector.upgrades[upgrade]
+    return (
+      !isUpgradeMaxed(upgrade, level) &&
+      inspector.prestige.currency >= getUpgradeCost(upgrade, level)
+    )
+  })
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const currentIndex = TAB_ORDER.indexOf(activeTab)
@@ -470,6 +480,24 @@ export default function Inspector() {
               <dd>{inspector.safetySummary}</dd>
             </div>
           </dl>
+          {inspector.relics.length > 0 && (
+            <div className="colony-relics">
+              <span className="section-kicker">UNEARTHED RELICS</span>
+              <ul className="colony-relic-list" aria-label="Discovered relics">
+                {inspector.relics.slice(0, 4).map((relic) => (
+                  <li key={relic.index} title={relic.inscription}>
+                    {relic.name}
+                  </li>
+                ))}
+              </ul>
+              {inspector.relics.length > 4 && (
+                <p className="muted-copy">
+                  +{(inspector.relics.length - 4).toLocaleString()} more
+                  unearthed
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="inspector-section throughput-section">
@@ -798,22 +826,24 @@ export default function Inspector() {
               (upgrade) => {
                 const definition = UPGRADE_LABELS[upgrade]
                 const level = inspector.upgrades[upgrade]
-                const cost = UPGRADE_COSTS[upgrade]
+                const maxLevel = UPGRADE_MAX_LEVELS[upgrade]
+                const isMaxed = isUpgradeMaxed(upgrade, level)
+                const cost = getUpgradeCost(upgrade, level)
                 return (
                   <button
                     type="button"
                     className="upgrade-row"
                     key={upgrade}
-                    disabled={inspector.prestige.currency < cost}
+                    disabled={isMaxed || inspector.prestige.currency < cost}
                     onClick={() => buyUpgrade(upgrade)}
                   >
                     <span>
                       <strong>{definition.label}</strong>
                       <small>
-                        {definition.detail} · lv {level}
+                        {definition.detail} · lv {level}/{maxLevel}
                       </small>
                     </span>
-                    <b>{cost} ◈</b>
+                    <b>{isMaxed ? 'MAX' : `${cost} ◈`}</b>
                   </button>
                 )
               },
@@ -832,6 +862,7 @@ export default function Inspector() {
         progressPercent={inspector.progress}
         peakBlocksPerMin={throughput.runPeakBlocksPerMin}
         discoveredRelics={inspector.discoveredRelics}
+        relics={inspector.relics}
         currentCurrency={inspector.prestige.currency}
         reward={
           pendingPrestigeMode === 'full-clear'

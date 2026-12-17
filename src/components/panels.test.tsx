@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_PROGRESS_TICK_LIMIT, STARTER_DWARVES } from '../game/content'
 import { EMPTY_EVENTS } from '../game/events'
+import { getUpgradeCost, UPGRADE_MAX_LEVELS } from '../game/progression'
+import { getDiscoveredRelics } from '../game/relics'
 import { createInitialSimulation, useGameStore } from '../game/state'
 import ControlBar from './ControlBar'
 import Hud from './Hud'
@@ -33,6 +35,7 @@ describe('live UI panel components', () => {
       dynamicCameraEnabled: true,
       saveStatus: 'SAVED',
       saveError: null,
+      offlineSummary: null,
     })
     useSoundStore.setState({
       soundEnabled: false,
@@ -904,6 +907,10 @@ describe('live UI panel components', () => {
     // full-clear reward: 25 + floor(320 / 100) = 28 -> new total 10 + 28 = 38
     expect(dialog?.textContent).toContain('+28 ◈')
     expect(dialog?.textContent).toContain('38 ◈')
+    const expectedRelics = getDiscoveredRelics('panel-test-seed', 1, 2)
+    expect(dialog?.textContent).toContain('RELICS UNEARTHED')
+    expect(dialog?.textContent).toContain(expectedRelics[0].name)
+    expect(dialog?.textContent).toContain(expectedRelics[1].name)
 
     // Canceling closes the modal, keeps the run intact, and restores focus
     const cancelBtn = Array.from(
@@ -1021,5 +1028,95 @@ describe('live UI panel components', () => {
     const nextState = useGameStore.getState().simulation
     expect(nextState.world.runNumber).toBe(2)
     expect(nextState.prestigeCurrency).toBe(20)
+  })
+
+  it('displays dynamic scaling upgrade costs, MAX cap state, and discovered relics in Inspector', () => {
+    const base = useGameStore.getState().simulation
+    act(() => {
+      useGameStore.setState({
+        simulation: {
+          ...base,
+          discoveredRelics: 2,
+          prestigeCurrency: 100,
+          upgrades: {
+            ...base.upgrades,
+            extraBunks: UPGRADE_MAX_LEVELS.extraBunks,
+            toolPower: 2,
+          },
+        },
+      })
+      root?.render(<Inspector />)
+    })
+
+    const expectedRelics = getDiscoveredRelics('panel-test-seed', 1, 2)
+    expect(container?.querySelector('#panel-colony')?.textContent).toContain(
+      expectedRelics[0].name,
+    )
+
+    const tabUpgrades =
+      container?.querySelector<HTMLButtonElement>('#tab-upgrades')
+    act(() => {
+      tabUpgrades?.click()
+    })
+
+    const upgradeRows = Array.from(
+      container?.querySelectorAll<HTMLButtonElement>('.upgrade-row') ?? [],
+    )
+    const extraBunkRow = upgradeRows.find((row) =>
+      row.textContent?.includes('Extra bunk'),
+    )
+    const toolPowerRow = upgradeRows.find((row) =>
+      row.textContent?.includes('Stronger tools'),
+    )
+
+    expect(extraBunkRow?.disabled).toBe(true)
+    expect(extraBunkRow?.textContent).toContain('MAX')
+    expect(extraBunkRow?.textContent).toContain(
+      `lv ${UPGRADE_MAX_LEVELS.extraBunks}/${UPGRADE_MAX_LEVELS.extraBunks}`,
+    )
+
+    const initialToolCost = getUpgradeCost('toolPower', 2)
+    expect(toolPowerRow?.disabled).toBe(false)
+    expect(toolPowerRow?.textContent).toContain(`${initialToolCost} ◈`)
+
+    act(() => {
+      toolPowerRow?.click()
+    })
+
+    const nextToolCost = getUpgradeCost('toolPower', 3)
+    expect(useGameStore.getState().simulation.upgrades.toolPower).toBe(3)
+    expect(toolPowerRow?.textContent).toContain(`${nextToolCost} ◈`)
+  })
+
+  it('renders a dismissible offline catch-up banner in Hud', () => {
+    act(() => {
+      useGameStore.setState({
+        offlineSummary: {
+          ticksSimulated: 300,
+          blocksCleared: 42,
+          relicsFound: 1,
+          elapsedMs: 30_000,
+        },
+      })
+      root?.render(<Hud />)
+    })
+
+    const banner = container?.querySelector('.offline-summary-banner')
+    expect(banner).not.toBeNull()
+    expect(banner?.textContent).toContain('While you were away:')
+    expect(banner?.textContent).toContain('simulated 30s')
+    expect(banner?.textContent).toContain('+42 blocks cleared')
+    expect(banner?.textContent).toContain('+1 relic')
+
+    const dismissBtn = container?.querySelector<HTMLButtonElement>(
+      '.offline-summary-dismiss',
+    )
+    expect(dismissBtn).not.toBeNull()
+    act(() => {
+      dismissBtn?.click()
+    })
+
+    expect(useGameStore.getState().offlineSummary).toBeNull()
+    expect(container?.querySelector('.offline-summary-banner')).toBeNull()
   })
 })
