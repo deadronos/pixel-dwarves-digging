@@ -15,6 +15,8 @@ connects the two.
   and `engine/secondCrew.ts` compares safe alternative mining faces
 - `src/game/blocks.ts` — stable block ids, `getBlock`/`blockAt` accessors, cell
   encode/decode for saves
+- `src/game/events.ts` — transient `SimulationEvent` discriminated union and
+  `EMPTY_EVENTS` constant for rendering FX and audio consumers
 - `src/game/generation.ts` — deterministic world generation and cell helpers
 - `src/game/pathfinding.ts` — grounded paths, ladders, bridges, reachable work
 - `src/game/logistics.ts` — public logistics API; `logistics/` has storage,
@@ -23,7 +25,8 @@ connects the two.
 - `src/game/progression.ts` — prestige and permanent upgrades
 - `src/game/serialization.ts` — versioned save envelope; `serialization/` has
   migrations and validation
-- `src/game/state.ts` — Zustand store, 100 ms tick timer, local persistence
+- `src/game/state.ts` — Zustand store, 100 ms tick timer, `lastEvents` feed, local
+  persistence
 - `src/game/selectors.ts` — cached view models for the HUD and Inspector
 - `src/game/content.ts` — tunable data: blocks, colours (blocks and buildings),
   dig times, build ticks per delivered material, building costs

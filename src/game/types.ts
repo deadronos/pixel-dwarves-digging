@@ -1,3 +1,20 @@
+import type { SimulationEvent } from './events'
+
+export type {
+  BlockDepositedEvent,
+  BlockMinedEvent,
+  BuildHitEvent,
+  BuildingCompletedEvent,
+  DigHitEvent,
+  DwarfLandedEvent,
+  FreightTransferredEvent,
+  ShipmentDispatchedEvent,
+  SimulationEvent,
+  SimulationEventOf,
+  SimulationEventType,
+  WorkshopProducedEvent,
+} from './events'
+
 export const MAP_WIDTH = 160
 export const MAP_HEIGHT = 80
 
@@ -187,6 +204,8 @@ export type SimulationState = {
   discoveredRelics: number
   prestigeCurrency: number
   upgrades: UpgradeLevels
+  /** Transient events emitted by the most recent `stepSimulation` call; excluded from saves. */
+  events?: readonly SimulationEvent[]
 }
 
 export type UpgradeLevels = {
@@ -202,7 +221,7 @@ export type PrestigeMode = 'full-clear' | 'relic'
 /** On-disk shape: identical to the live state except cells are base64. */
 export type SerializedSave = {
   schemaVersion: number
-  state: Omit<SimulationState, 'world'> & {
+  state: Omit<SimulationState, 'world' | 'events'> & {
     world: Omit<World, 'cells'> & { cells: string }
   }
 }

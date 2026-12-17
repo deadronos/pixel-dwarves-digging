@@ -758,3 +758,32 @@ it('preserves opt-in logistics but keeps the new features off for a schema six s
   } = state
   expect(parseSave(JSON.stringify(legacy))).toEqual({ state: previous })
 })
+
+it('excludes transient simulation events from serialized saves and strips stray events on parse', () => {
+  const state = makeState()
+  const withEvents: SimulationState = {
+    ...state,
+    events: [
+      {
+        type: 'block-mined',
+        tick: 12,
+        dwarfId: 'dwarf-1',
+        position: { x: 1, y: 0 },
+        block: 'dirt',
+        isMineral: false,
+      },
+    ],
+  }
+
+  const serialized = serializeState(withEvents)
+  expect(serialized).not.toContain('"events"')
+  expect(JSON.parse(serialized).schemaVersion).toBe(SAVE_VERSION)
+  expect(parseSave(serialized)).toEqual({ state })
+
+  const polluted = JSON.parse(serialized) as {
+    schemaVersion: number
+    state: Record<string, unknown>
+  }
+  polluted.state.events = withEvents.events
+  expect(parseSave(JSON.stringify(polluted))).toEqual({ state })
+})

@@ -1,5 +1,6 @@
 import { getPrimaryStockpile } from '../buildings'
 import { MINEABLE_BLOCKS, MINERAL_BLOCKS } from '../content'
+import type { SimulationEvent } from '../events'
 import type {
   Inventory,
   MineableBlockType,
@@ -58,7 +59,10 @@ export function getShipmentStatus(state: SimulationState) {
   }
 }
 
-export function dispatchSurplus(state: SimulationState): SimulationState {
+export function dispatchSurplus(
+  state: SimulationState,
+  events?: SimulationEvent[],
+): SimulationState {
   const shipments = state.shipments
   if (
     !shipments ||
@@ -79,6 +83,16 @@ export function dispatchSurplus(state: SimulationState): SimulationState {
     inventory[material] -= amount
     storage.inventory[material] = (storage.inventory[material] ?? 0) - amount
     shipped += amount
+  }
+  const count = shipped - shipments.shipped
+  if (count > 0) {
+    events?.push({
+      type: 'shipment-dispatched',
+      tick: state.tick + 1,
+      position: { x: stockpile.position.x, y: stockpile.position.y },
+      count,
+      buildingId: stockpile.id,
+    })
   }
   return {
     ...state,

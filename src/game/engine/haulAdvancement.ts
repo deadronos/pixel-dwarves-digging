@@ -101,6 +101,17 @@ export function advanceHaul(
       depositedBlock: task.block,
       depositedCount: deposited,
       progressed: true,
+      events: [
+        {
+          type: 'block-deposited',
+          tick: state.tick,
+          dwarfId: dwarf.id,
+          position: { x: task.target.x, y: task.target.y },
+          buildingId: task.buildingId,
+          block: task.block,
+          count: deposited,
+        },
+      ],
     }
   }
 

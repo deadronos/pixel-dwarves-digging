@@ -1,6 +1,7 @@
 import { getBlock } from '../blocks'
 import { consumeConstructionMaterial } from '../buildings'
 import { getEmergencyReserveMaterial, MINERAL_BLOCKS } from '../content'
+import type { SimulationEvent } from '../events'
 import {
   chooseCommonConstructionMaterial,
   findEmergencyLadderPlan,
@@ -23,6 +24,7 @@ export type AdvanceResult = {
   constructionOrders?: SimulationState['constructionOrders']
   safety?: SimulationState['safety']
   progressed?: boolean
+  events?: SimulationEvent[]
 }
 
 export function recoveryTask(
@@ -118,6 +120,21 @@ export function attemptEmergencyRecovery(
       : ('storage-route' as const),
   }
 
+  const placedLadder = plan.world.buildings[plan.world.buildings.length - 1]
+  const events: SimulationEvent[] | undefined = placedLadder
+    ? [
+        {
+          type: 'building-completed',
+          tick: state.tick,
+          buildingId: placedLadder.id,
+          buildingType: placedLadder.type,
+          position: { x: placedLadder.position.x, y: placedLadder.position.y },
+          width: placedLadder.width,
+          height: placedLadder.height,
+        },
+      ]
+    : undefined
+
   return {
     dwarf: {
       ...dwarf,
@@ -133,6 +150,7 @@ export function attemptEmergencyRecovery(
       ? { ...state.safety, emergencyStone: state.safety.emergencyStone - 1 }
       : state.safety,
     progressed: true,
+    events,
   }
 }
 

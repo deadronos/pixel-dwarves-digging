@@ -84,17 +84,18 @@ export function startPrestige(
   state: SimulationState,
   mode: PrestigeMode,
 ): SimulationState {
+  const { events: _events, ...baseState } = state
   const world = generateWorld(
-    state.world.seed,
-    state.world.runNumber + 1,
-    state.upgrades.prospecting,
+    baseState.world.seed,
+    baseState.world.runNumber + 1,
+    baseState.upgrades.prospecting,
   )
   return {
-    ...state,
+    ...baseState,
     world,
-    dwarves: createDwarves(state, world),
+    dwarves: createDwarves(baseState, world),
     inventory: { ...EMPTY_INVENTORY, stone: STARTER_STONE_SUPPLY },
-    ...resetRunLogistics(state),
+    ...resetRunLogistics(baseState),
     constructionOrders: [],
     accessRequests: [],
     worldRevision: 0,
@@ -103,8 +104,9 @@ export function startPrestige(
     totalCleared: 0,
     completed: false,
     discoveredRelics: 0,
-    prestigeCurrency: state.prestigeCurrency + prestigeReward(state, mode),
-    upgrades: { ...state.upgrades },
+    prestigeCurrency:
+      baseState.prestigeCurrency + prestigeReward(baseState, mode),
+    upgrades: { ...baseState.upgrades },
   }
 }
 

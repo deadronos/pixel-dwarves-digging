@@ -380,6 +380,7 @@ describe('view model selectors', () => {
     const simulation = createInitialSimulation('state-vm-seed')
     const mockStore = {
       simulation,
+      lastEvents: [],
       paused: false,
       speed: 1 as const,
       dynamicCameraEnabled: true,

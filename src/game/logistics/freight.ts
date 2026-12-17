@@ -1,8 +1,14 @@
 import { consumeConstructionMaterial, getPrimaryStockpile } from '../buildings'
 import { storedCount } from '../buildings/storage'
 import { FRONTIER_DEPOT_MIN_DISTANCE, MINEABLE_BLOCKS } from '../content'
+import type { SimulationEvent } from '../events'
 import { findPath } from '../pathfinding'
-import type { BuildingState, SimulationState, StorageState } from '../types'
+import type {
+  BuildingState,
+  Position,
+  SimulationState,
+  StorageState,
+} from '../types'
 import {
   getAvailableConstructionMaterial,
   getAvailableStateCapacity,
@@ -46,6 +52,7 @@ function inspectFreight(state: SimulationState): {
   status: FreightStatus
   depot?: BuildingState
   stockpile?: BuildingState
+  path?: Position[]
   availableSlots: number
   hold?: ReturnType<typeof getWorkshopFreightHold>
 } {
@@ -72,10 +79,10 @@ function inspectFreight(state: SimulationState): {
   const depot = storageBuildings(state.world).find(
     (building) => building.id === freight.depotId && building.type === 'depot',
   )
-  if (
-    !depot?.storage ||
-    !findPath(state.world, depot.position, stockpile.position)
-  ) {
+  const path = depot?.storage
+    ? findPath(state.world, depot.position, stockpile.position)
+    : null
+  if (!depot?.storage || !path) {
     return { status: 'disconnected', depot, availableSlots }
   }
 
@@ -85,7 +92,7 @@ function inspectFreight(state: SimulationState): {
   if (stored === 0) status = 'starved'
   else if (stored === hold?.amount) status = 'workshop-supply'
   else if (availableSlots === 0) status = 'backpressure'
-  return { status, depot, stockpile, availableSlots, hold }
+  return { status, depot, stockpile, path, availableSlots, hold }
 }
 
 export function getFreightStatus(state: SimulationState) {
@@ -138,13 +145,16 @@ function transferBatch(
   }
 }
 
-export function advanceFreight(state: SimulationState): SimulationState {
+export function advanceFreight(
+  state: SimulationState,
+  events?: SimulationEvent[],
+): SimulationState {
   const freight = state.freight
   if (!freight?.enabled || state.completed) return state
   if (freight.depotId && (state.tick + 1) % FREIGHT_INTERVAL_TICKS !== 0)
     return state
 
-  const { status, depot, stockpile, availableSlots, hold } =
+  const { status, depot, stockpile, path, availableSlots, hold } =
     inspectFreight(state)
   if (status === 'setup' && depot) {
     const paid = consumeConstructionMaterial(
@@ -164,6 +174,16 @@ export function advanceFreight(state: SimulationState): SimulationState {
     availableSlots,
     hold,
   )
+  if (batch.moved > 0 && path) {
+    events?.push({
+      type: 'freight-transferred',
+      tick: state.tick + 1,
+      from: { x: depot.position.x, y: depot.position.y },
+      to: { x: stockpile.position.x, y: stockpile.position.y },
+      path: path.map((point) => ({ x: point.x, y: point.y })),
+      count: batch.moved,
+    })
+  }
   return {
     ...state,
     freight: { ...freight, moved: freight.moved + batch.moved },
