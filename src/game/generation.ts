@@ -40,6 +40,10 @@ const BIOME_WOBBLE_AMPLITUDE = 5
 const MINERAL_MIN_DEPTH = 10
 const RELIC_MIN_DEPTH = 20
 const RELIC_MAX_Y = 36
+const CAVERN_MIN_DEPTH = 12
+const CAVERN_MIN_Y = BEDROCK_DEPTH + 2
+const MIN_CAVERN_COUNT = 4
+const MAX_CAVERN_COUNT = 6
 
 const CARDINAL_OFFSETS = [
   [1, 0],
@@ -56,6 +60,74 @@ type VeinSpec = {
   maxSize: number
   minDepth: number
   maxY: number
+}
+
+type SubsurfaceTraitSpec = {
+  pocketBlock: BlockType | null
+  secondaryPocketBlock?: BlockType
+  secondaryShare?: number
+  pocketFraction: number
+  minPocketSize: number
+  maxPocketSize: number
+  horizontalBias: number
+  mineralMultipliers: Record<VeinMineral, number>
+  geodeCrystalChance: number
+  geodeRelicChance: number
+}
+
+const BIOME_SUBSURFACE_TRAITS: Record<BiomeId, SubsurfaceTraitSpec> = {
+  meadow: {
+    pocketBlock: null,
+    pocketFraction: 0,
+    minPocketSize: 0,
+    maxPocketSize: 0,
+    horizontalBias: 1,
+    mineralMultipliers: { coal: 1.0, iron: 1.0, crystal: 1.0, relic: 1.0 },
+    geodeCrystalChance: 0.55,
+    geodeRelicChance: 0.2,
+  },
+  desert: {
+    pocketBlock: 'sandstone',
+    pocketFraction: 0.2,
+    minPocketSize: 4,
+    maxPocketSize: 8,
+    horizontalBias: 2,
+    mineralMultipliers: { coal: 1.6, iron: 0.9, crystal: 0.85, relic: 0.9 },
+    geodeCrystalChance: 0.45,
+    geodeRelicChance: 0.2,
+  },
+  'red-rock': {
+    pocketBlock: 'red-stone',
+    pocketFraction: 0.2,
+    minPocketSize: 4,
+    maxPocketSize: 9,
+    horizontalBias: 4,
+    mineralMultipliers: { coal: 0.9, iron: 1.75, crystal: 0.9, relic: 1.0 },
+    geodeCrystalChance: 0.3,
+    geodeRelicChance: 0.25,
+  },
+  frozen: {
+    pocketBlock: 'ice',
+    pocketFraction: 0.18,
+    minPocketSize: 4,
+    maxPocketSize: 9,
+    horizontalBias: 4,
+    mineralMultipliers: { coal: 0.85, iron: 0.95, crystal: 1.45, relic: 1.0 },
+    geodeCrystalChance: 0.7,
+    geodeRelicChance: 0.25,
+  },
+  mushroom: {
+    pocketBlock: 'clay',
+    secondaryPocketBlock: 'loam',
+    secondaryShare: 0.4,
+    pocketFraction: 0.2,
+    minPocketSize: 4,
+    maxPocketSize: 8,
+    horizontalBias: 1.5,
+    mineralMultipliers: { coal: 0.85, iron: 0.85, crystal: 1.4, relic: 1.5 },
+    geodeCrystalChance: 0.85,
+    geodeRelicChance: 0.6,
+  },
 }
 
 const VEIN_SPECS: Record<VeinMineral, VeinSpec> = {
@@ -176,6 +248,83 @@ function isEligibleVeinCell(
   return !hasSameMineralNeighbor(cells, x, y, blockId)
 }
 
+type NeighborWeightFn = (
+  cx: number,
+  cy: number,
+  nx: number,
+  ny: number,
+) => number
+
+function pickWeightedIndex(
+  random: () => number,
+  weights: readonly number[],
+): number {
+  let total = 0
+  for (let i = 0; i < weights.length; i += 1) total += weights[i]
+  let threshold = random() * total
+  for (let i = 0; i < weights.length; i += 1) {
+    threshold -= weights[i]
+    if (threshold <= 0) return i
+  }
+  return weights.length - 1
+}
+
+function growCluster(
+  random: () => number,
+  seedIndex: number,
+  targetSize: number,
+  minSize: number,
+  isEligible: (x: number, y: number) => boolean,
+  weightNeighbor?: NeighborWeightFn,
+): number[] | null {
+  const seedX = seedIndex % MAP_WIDTH
+  const seedY = Math.floor(seedIndex / MAP_WIDTH)
+  if (!isEligible(seedX, seedY)) return null
+
+  const cluster = [seedIndex]
+  const inCluster = new Set<number>(cluster)
+  const frontier: number[] = []
+  const frontierWeights: number[] = []
+  const inFrontier = new Set<number>()
+
+  const pushNeighbors = (cellIndex: number) => {
+    const cx = cellIndex % MAP_WIDTH
+    const cy = Math.floor(cellIndex / MAP_WIDTH)
+    for (const [dx, dy] of CARDINAL_OFFSETS) {
+      const nx = cx + dx
+      const ny = cy + dy
+      if (nx < 0 || nx >= MAP_WIDTH || ny < BEDROCK_DEPTH || ny >= MAP_HEIGHT) {
+        continue
+      }
+      const nextIndex = indexFor(nx, ny, MAP_WIDTH)
+      if (inCluster.has(nextIndex) || inFrontier.has(nextIndex)) continue
+      if (!isEligible(nx, ny)) continue
+      frontier.push(nextIndex)
+      frontierWeights.push(weightNeighbor ? weightNeighbor(cx, cy, nx, ny) : 1)
+      inFrontier.add(nextIndex)
+    }
+  }
+
+  pushNeighbors(seedIndex)
+
+  while (cluster.length < targetSize && frontier.length > 0) {
+    const pick = weightNeighbor
+      ? pickWeightedIndex(random, frontierWeights)
+      : randomInt(random, 0, frontier.length - 1)
+    const nextIndex = frontier[pick]
+    const last = frontier.length - 1
+    frontier[pick] = frontier[last]
+    frontier.pop()
+    frontierWeights[pick] = frontierWeights[last]
+    frontierWeights.pop()
+    cluster.push(nextIndex)
+    inCluster.add(nextIndex)
+    pushNeighbors(nextIndex)
+  }
+
+  return cluster.length >= minSize ? cluster : null
+}
+
 function growVein(
   random: () => number,
   cells: Uint8Array,
@@ -186,69 +335,24 @@ function growVein(
   spec: VeinSpec,
 ): boolean {
   const blockId = BLOCK_IDS[spec.block]
-  const seedX = seedIndex % MAP_WIDTH
-  const seedY = Math.floor(seedIndex / MAP_WIDTH)
-  if (
-    !isEligibleVeinCell(
-      cells,
-      surfaceHeights,
-      rowBiomeOffsets,
-      seedX,
-      seedY,
-      spec,
-      blockId,
-    )
-  ) {
-    return false
-  }
-
-  const vein: number[] = [seedIndex]
-  const inVein = new Set<number>([seedIndex])
-  const frontier: number[] = []
-  const inFrontier = new Set<number>()
-
-  const pushNeighbors = (cellIndex: number) => {
-    const cx = cellIndex % MAP_WIDTH
-    const cy = Math.floor(cellIndex / MAP_WIDTH)
-    for (const [dx, dy] of CARDINAL_OFFSETS) {
-      const nx = cx + dx
-      const ny = cy + dy
-      if (nx < 0 || nx >= MAP_WIDTH || ny < BEDROCK_DEPTH || ny > spec.maxY) {
-        continue
-      }
-      const nextIndex = indexFor(nx, ny, MAP_WIDTH)
-      if (inVein.has(nextIndex) || inFrontier.has(nextIndex)) continue
-      if (
-        !isEligibleVeinCell(
-          cells,
-          surfaceHeights,
-          rowBiomeOffsets,
-          nx,
-          ny,
-          spec,
-          blockId,
-        )
-      ) {
-        continue
-      }
-      frontier.push(nextIndex)
-      inFrontier.add(nextIndex)
-    }
-  }
-
-  pushNeighbors(seedIndex)
-
-  while (vein.length < targetSize && frontier.length > 0) {
-    const pick = randomInt(random, 0, frontier.length - 1)
-    const nextIndex = frontier[pick]
-    frontier[pick] = frontier[frontier.length - 1]
-    frontier.pop()
-    vein.push(nextIndex)
-    inVein.add(nextIndex)
-    pushNeighbors(nextIndex)
-  }
-
-  if (vein.length < spec.minSize) return false
+  const vein = growCluster(
+    random,
+    seedIndex,
+    targetSize,
+    spec.minSize,
+    (x, y) =>
+      y <= spec.maxY &&
+      isEligibleVeinCell(
+        cells,
+        surfaceHeights,
+        rowBiomeOffsets,
+        x,
+        y,
+        spec,
+        blockId,
+      ),
+  )
+  if (!vein) return false
 
   for (const index of vein) {
     cells[index] = blockId
@@ -289,6 +393,322 @@ function placeVeinBatch(
   }
 }
 
+type DeepCandidatePools = {
+  deepByBiome: Record<BiomeId, number[]>
+  relicByBiome: Record<BiomeId, number[]>
+  totalDeep: number
+  totalRelic: number
+}
+
+function collectDeepCandidates(
+  surfaceHeights: readonly number[],
+  rowBiomeOffsets: readonly number[],
+): DeepCandidatePools {
+  const deepByBiome: Record<BiomeId, number[]> = {
+    meadow: [],
+    desert: [],
+    'red-rock': [],
+    frozen: [],
+    mushroom: [],
+  }
+  const relicByBiome: Record<BiomeId, number[]> = {
+    meadow: [],
+    desert: [],
+    'red-rock': [],
+    frozen: [],
+    mushroom: [],
+  }
+  let totalDeep = 0
+  let totalRelic = 0
+
+  for (let y = BEDROCK_DEPTH; y < MAP_HEIGHT; y += 1) {
+    for (let x = 0; x < MAP_WIDTH; x += 1) {
+      const depth = surfaceHeights[x] - y
+      if (depth < MINERAL_MIN_DEPTH) continue
+      const biome = biomeAtCell(x, y, rowBiomeOffsets)
+      const index = indexFor(x, y, MAP_WIDTH)
+      deepByBiome[biome].push(index)
+      totalDeep += 1
+      if (depth >= RELIC_MIN_DEPTH && y <= RELIC_MAX_Y) {
+        relicByBiome[biome].push(index)
+        totalRelic += 1
+      }
+    }
+  }
+
+  return { deepByBiome, relicByBiome, totalDeep, totalRelic }
+}
+
+function populateSubsurfaceTraits(
+  random: () => number,
+  cells: Uint8Array,
+  surfaceHeights: readonly number[],
+  rowBiomeOffsets: readonly number[],
+  pools: DeepCandidatePools,
+): void {
+  const stoneId = BLOCK_IDS.stone
+  for (const biome of BIOME_IDS) {
+    const trait = BIOME_SUBSURFACE_TRAITS[biome]
+    if (!trait.pocketBlock || trait.pocketFraction <= 0) continue
+
+    const pool = pools.deepByBiome[biome]
+    if (pool.length === 0) continue
+
+    const targetCells = Math.round(pool.length * trait.pocketFraction)
+    let placedCells = 0
+    let attempts = 0
+    const maxAttempts = Math.max(24, targetCells * 2)
+    const weightNeighbor: NeighborWeightFn | undefined =
+      trait.horizontalBias > 1
+        ? (_cx, cy, _nx, ny) => (ny === cy ? trait.horizontalBias : 1)
+        : undefined
+
+    while (placedCells < targetCells && attempts < maxAttempts) {
+      attempts += 1
+      const seedIndex = pool[randomInt(random, 0, pool.length - 1)]
+      const block =
+        trait.secondaryPocketBlock &&
+        trait.secondaryShare &&
+        random() < trait.secondaryShare
+          ? trait.secondaryPocketBlock
+          : trait.pocketBlock
+      const blockId = BLOCK_IDS[block]
+      const targetSize = randomInt(
+        random,
+        trait.minPocketSize,
+        trait.maxPocketSize,
+      )
+      const cluster = growCluster(
+        random,
+        seedIndex,
+        targetSize,
+        3,
+        (x, y) =>
+          surfaceHeights[x] - y >= MINERAL_MIN_DEPTH &&
+          biomeAtCell(x, y, rowBiomeOffsets) === biome &&
+          cells[indexFor(x, y, MAP_WIDTH)] === stoneId,
+        weightNeighbor,
+      )
+      if (!cluster) continue
+
+      for (const index of cluster) {
+        cells[index] = blockId
+      }
+      placedCells += cluster.length
+    }
+  }
+}
+
+type CavernBox = {
+  x0: number
+  y0: number
+  width: number
+  height: number
+}
+
+function boxesOverlap(a: CavernBox, b: CavernBox, padding: number): boolean {
+  return (
+    a.x0 <= b.x0 + b.width - 1 + padding &&
+    a.x0 + a.width - 1 + padding >= b.x0 &&
+    a.y0 <= b.y0 + b.height - 1 + padding &&
+    a.y0 + a.height - 1 + padding >= b.y0
+  )
+}
+
+function lineCavernGeode(
+  random: () => number,
+  cells: Uint8Array,
+  surfaceHeights: readonly number[],
+  rowBiomeOffsets: readonly number[],
+  airSet: ReadonlySet<number>,
+  box: CavernBox,
+): void {
+  const rimIndices: number[] = []
+  const seenRim = new Set<number>()
+  for (const airIndex of airSet) {
+    const ax = airIndex % MAP_WIDTH
+    const ay = Math.floor(airIndex / MAP_WIDTH)
+    for (const [dx, dy] of CARDINAL_OFFSETS) {
+      const rx = ax + dx
+      const ry = ay + dy
+      if (
+        rx < 1 ||
+        rx >= MAP_WIDTH - 1 ||
+        ry <= BEDROCK_DEPTH ||
+        ry >= MAP_HEIGHT
+      ) {
+        continue
+      }
+      if (surfaceHeights[rx] - ry < MINERAL_MIN_DEPTH) continue
+      const rimIndex = indexFor(rx, ry, MAP_WIDTH)
+      if (airSet.has(rimIndex) || seenRim.has(rimIndex)) continue
+      const block = BLOCK_ID_LIST[cells[rimIndex]]
+      if (block === 'air' || block === 'bedrock' || MINERAL_BLOCKS.has(block)) {
+        continue
+      }
+      seenRim.add(rimIndex)
+      rimIndices.push(rimIndex)
+    }
+  }
+
+  if (rimIndices.length === 0) return
+
+  const centerBiome = biomeAtCell(
+    box.x0 + Math.floor(box.width / 2),
+    box.y0,
+    rowBiomeOffsets,
+  )
+  const trait = BIOME_SUBSURFACE_TRAITS[centerBiome]
+  const primaryMineral: VeinMineral =
+    random() < trait.geodeCrystalChance ? 'crystal' : 'iron'
+  const candidateMinerals: VeinMineral[] = [
+    primaryMineral,
+    primaryMineral === 'crystal' ? 'iron' : 'crystal',
+  ]
+  const targetSize = randomInt(random, 3, 5)
+  const minX = Math.max(1, box.x0 - 1)
+  const maxX = Math.min(MAP_WIDTH - 2, box.x0 + box.width)
+  const minY = Math.max(BEDROCK_DEPTH + 1, box.y0 - 1)
+  const maxY = Math.min(MAP_HEIGHT - 2, box.y0 + box.height)
+
+  const startOffset = randomInt(random, 0, rimIndices.length - 1)
+  let clusterPlaced = false
+  for (const mineral of candidateMinerals) {
+    if (clusterPlaced) break
+    const mineralId = BLOCK_IDS[mineral]
+    for (let i = 0; i < rimIndices.length; i += 1) {
+      const seedIndex = rimIndices[(startOffset + i) % rimIndices.length]
+      const cluster = growCluster(
+        random,
+        seedIndex,
+        targetSize,
+        3,
+        (x, y) => {
+          if (x < minX || x > maxX || y < minY || y > maxY) return false
+          if (surfaceHeights[x] - y < MINERAL_MIN_DEPTH) return false
+          const idx = indexFor(x, y, MAP_WIDTH)
+          const existing = BLOCK_ID_LIST[cells[idx]]
+          if (
+            existing === 'air' ||
+            existing === 'bedrock' ||
+            MINERAL_BLOCKS.has(existing)
+          ) {
+            return false
+          }
+          return !hasSameMineralNeighbor(cells, x, y, mineralId)
+        },
+        (_cx, _cy, nx, ny) =>
+          seenRim.has(indexFor(nx, ny, MAP_WIDTH)) ? 8 : 1,
+      )
+      if (!cluster) continue
+      for (const idx of cluster) {
+        cells[idx] = mineralId
+      }
+      clusterPlaced = true
+      break
+    }
+  }
+
+  const relicId = BLOCK_IDS.relic
+  const relicRimCandidates = rimIndices.filter((idx) => {
+    const rx = idx % MAP_WIDTH
+    const ry = Math.floor(idx / MAP_WIDTH)
+    if (ry > RELIC_MAX_Y || surfaceHeights[rx] - ry < RELIC_MIN_DEPTH) {
+      return false
+    }
+    const block = BLOCK_ID_LIST[cells[idx]]
+    if (block === 'air' || block === 'bedrock' || MINERAL_BLOCKS.has(block)) {
+      return false
+    }
+    return !hasSameMineralNeighbor(cells, rx, ry, relicId)
+  })
+  if (relicRimCandidates.length > 0 && random() < trait.geodeRelicChance) {
+    const relicIndex =
+      relicRimCandidates[randomInt(random, 0, relicRimCandidates.length - 1)]
+    cells[relicIndex] = relicId
+  }
+}
+
+function carveCavernsAndGeodes(
+  random: () => number,
+  cells: Uint8Array,
+  surfaceHeights: readonly number[],
+  rowBiomeOffsets: readonly number[],
+  start: Position,
+): void {
+  const targetCaverns = randomInt(random, MIN_CAVERN_COUNT, MAX_CAVERN_COUNT)
+  const placedBoxes: CavernBox[] = []
+  const starterBox: CavernBox = {
+    x0: start.x - 4,
+    y0: start.y - 3,
+    width: STARTER_STONE_VEIN_LENGTH + 9,
+    height: 7,
+  }
+
+  const tryPlaceCavern = (requiredBiome?: BiomeId): boolean => {
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      const width = randomInt(random, 3, 5)
+      const height = randomInt(random, 2, 3)
+      const x0 = randomInt(random, 3, MAP_WIDTH - width - 4)
+
+      let minSurface = MAP_HEIGHT
+      for (let x = x0; x < x0 + width; x += 1) {
+        if (surfaceHeights[x] < minSurface) minSurface = surfaceHeights[x]
+      }
+      const maxY0 = minSurface - CAVERN_MIN_DEPTH - height + 1
+      if (maxY0 < CAVERN_MIN_Y) continue
+
+      const y0 = randomInt(random, CAVERN_MIN_Y, maxY0)
+      if (
+        requiredBiome &&
+        biomeAtCell(x0 + Math.floor(width / 2), y0, rowBiomeOffsets) !==
+          requiredBiome
+      ) {
+        continue
+      }
+
+      const box: CavernBox = { x0, y0, width, height }
+      if (boxesOverlap(box, starterBox, 1)) continue
+      if (placedBoxes.some((existing) => boxesOverlap(box, existing, 4))) {
+        continue
+      }
+
+      const trimTopCorner =
+        width >= 4 && height === 3 && random() < 0.5
+          ? random() < 0.5
+            ? x0
+            : x0 + width - 1
+          : -1
+      const airSet = new Set<number>()
+      for (let y = y0; y < y0 + height; y += 1) {
+        for (let x = x0; x < x0 + width; x += 1) {
+          if (y === y0 + height - 1 && x === trimTopCorner) continue
+          const index = indexFor(x, y, MAP_WIDTH)
+          cells[index] = AIR_ID
+          airSet.add(index)
+        }
+      }
+
+      lineCavernGeode(
+        random,
+        cells,
+        surfaceHeights,
+        rowBiomeOffsets,
+        airSet,
+        box,
+      )
+      placedBoxes.push(box)
+      return true
+    }
+    return false
+  }
+
+  tryPlaceCavern('mushroom')
+  while (placedBoxes.length < targetCaverns) {
+    if (!tryPlaceCavern()) break
+  }
+}
+
 const BASE_VEIN_BUDGETS: ReadonlyArray<{
   mineral: VeinMineral
   deepFraction: number
@@ -306,59 +726,99 @@ const BASE_VEIN_BUDGETS: ReadonlyArray<{
   { mineral: 'coal', deepFraction: 0.1, prospectingShare: 0.2 },
 ]
 
+function allocateVeinsByBiome(
+  totalVeins: number,
+  mineral: VeinMineral,
+  poolsByBiome: Record<BiomeId, number[]>,
+): Record<BiomeId, number> {
+  const counts: Record<BiomeId, number> = {
+    meadow: 0,
+    desert: 0,
+    'red-rock': 0,
+    frozen: 0,
+    mushroom: 0,
+  }
+  if (totalVeins <= 0) return counts
+
+  const weights = BIOME_IDS.map((biome) => ({
+    biome,
+    weight:
+      poolsByBiome[biome].length *
+      BIOME_SUBSURFACE_TRAITS[biome].mineralMultipliers[mineral],
+  }))
+  const totalWeight = weights.reduce((sum, entry) => sum + entry.weight, 0)
+  if (totalWeight <= 0) return counts
+
+  let assigned = 0
+  const remainders = weights.map(({ biome, weight }) => {
+    const exact = (totalVeins * weight) / totalWeight
+    const floor = Math.floor(exact)
+    counts[biome] = floor
+    assigned += floor
+    return { biome, remainder: exact - floor }
+  })
+  remainders.sort((a, b) => b.remainder - a.remainder)
+  for (let i = 0; i < totalVeins - assigned; i += 1) {
+    const entry = remainders[i % remainders.length]
+    if (poolsByBiome[entry.biome].length > 0) {
+      counts[entry.biome] += 1
+    }
+  }
+  return counts
+}
+
 function populateMineralVeins(
   random: () => number,
   cells: Uint8Array,
   surfaceHeights: readonly number[],
   rowBiomeOffsets: readonly number[],
+  pools: DeepCandidatePools,
   prospecting: number,
 ): void {
-  const deepCandidates: number[] = []
-  const relicCandidates: number[] = []
-  for (let y = BEDROCK_DEPTH; y < MAP_HEIGHT; y += 1) {
-    for (let x = 0; x < MAP_WIDTH; x += 1) {
-      const depth = surfaceHeights[x] - y
-      if (depth < MINERAL_MIN_DEPTH) continue
-      const index = indexFor(x, y, MAP_WIDTH)
-      deepCandidates.push(index)
-      if (depth >= RELIC_MIN_DEPTH && y <= RELIC_MAX_Y) {
-        relicCandidates.push(index)
-      }
-    }
-  }
-
   const veinsForCells = (cellBudget: number, spec: VeinSpec) =>
     Math.round(cellBudget / ((spec.minSize + spec.maxSize) / 2))
 
+  const placeWeightedBatch = (
+    mineral: VeinMineral,
+    totalVeins: number,
+    useRelicPool?: boolean,
+  ) => {
+    const spec = VEIN_SPECS[mineral]
+    const poolsByBiome = useRelicPool ? pools.relicByBiome : pools.deepByBiome
+    const allocation = allocateVeinsByBiome(totalVeins, mineral, poolsByBiome)
+    for (const biome of BIOME_IDS) {
+      placeVeinBatch(
+        random,
+        cells,
+        surfaceHeights,
+        rowBiomeOffsets,
+        poolsByBiome[biome],
+        spec,
+        allocation[biome],
+      )
+    }
+  }
+
   for (const entry of BASE_VEIN_BUDGETS) {
     const spec = VEIN_SPECS[entry.mineral]
-    const pool = entry.useRelicPool ? relicCandidates : deepCandidates
-    placeVeinBatch(
-      random,
-      cells,
-      surfaceHeights,
-      rowBiomeOffsets,
-      pool,
-      spec,
-      veinsForCells(pool.length * entry.deepFraction, spec),
+    const poolSize = entry.useRelicPool ? pools.totalRelic : pools.totalDeep
+    placeWeightedBatch(
+      entry.mineral,
+      veinsForCells(poolSize * entry.deepFraction, spec),
+      entry.useRelicPool,
     )
   }
 
   const prospectingBonus = Math.min(0.2, Math.max(0, prospecting) * 0.015)
   if (prospectingBonus <= 0) return
 
-  const extraCells = deepCandidates.length * prospectingBonus
+  const extraCells = pools.totalDeep * prospectingBonus
   for (const entry of BASE_VEIN_BUDGETS) {
     const spec = VEIN_SPECS[entry.mineral]
-    const pool = entry.useRelicPool ? relicCandidates : deepCandidates
-    placeVeinBatch(
-      random,
-      cells,
-      surfaceHeights,
-      rowBiomeOffsets,
-      pool,
-      spec,
+    placeWeightedBatch(
+      entry.mineral,
       Math.max(1, veinsForCells(extraCells * entry.prospectingShare, spec)),
+      entry.useRelicPool,
     )
   }
 }
@@ -414,18 +874,29 @@ export function generateWorld(
     cells[index] = BLOCK_IDS[block]
   }
 
+  const startX = 12
+  const startY = surfaceHeights[startX] + 1
+  const start = { x: startX, y: Math.min(MAP_HEIGHT - 3, startY) }
+  const stockpile = { x: startX - 1, y: start.y }
+
+  const deepPools = collectDeepCandidates(surfaceHeights, rowBiomeOffsets)
+  populateSubsurfaceTraits(
+    random,
+    cells,
+    surfaceHeights,
+    rowBiomeOffsets,
+    deepPools,
+  )
+  carveCavernsAndGeodes(random, cells, surfaceHeights, rowBiomeOffsets, start)
   populateMineralVeins(
     random,
     cells,
     surfaceHeights,
     rowBiomeOffsets,
+    deepPools,
     prospecting,
   )
 
-  const startX = 12
-  const startY = surfaceHeights[startX] + 1
-  const start = { x: startX, y: Math.min(MAP_HEIGHT - 3, startY) }
-  const stockpile = { x: startX - 1, y: start.y }
   carveStarterPocket(cells, surfaceHeights, biomes, start, stockpile)
 
   for (let offset = 0; offset < STARTER_STONE_VEIN_LENGTH; offset += 1) {

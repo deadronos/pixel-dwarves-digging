@@ -16,18 +16,25 @@ level. Five biomes run left to right across the map with organic, wobbled
 strata boundaries between bands (while each column's surface biome is recorded
 in `world.biomes`), each with its own soil layers:
 
-| Biome    | Surface → subsoil → deep        |
-| -------- | ------------------------------- |
-| Meadow   | grass, dirt, stone              |
-| Desert   | sand, sandstone, stone          |
-| Red-rock | red stone, stone                |
-| Frozen   | snow, packed soil, ice, stone   |
-| Mushroom | mushroom cap, loam, clay, stone |
+| Biome    | Surface → subsoil → deep        | Subsurface traits (`depth >= 10`)                     |
+| -------- | ------------------------------- | ----------------------------------------------------- |
+| Meadow   | grass, dirt, stone              | Balanced stone and baseline mineral odds              |
+| Desert   | sand, sandstone, stone          | Deeper sandstone pockets (softer digging), extra coal |
+| Red-rock | red stone, stone                | Deeper red-stone seams, richer iron veins             |
+| Frozen   | snow, packed soil, ice, stone   | Deeper ice seams/lenses, higher crystal odds          |
+| Mushroom | mushroom cap, loam, clay, stone | Deeper clay/loam pockets, higher crystal/relic geodes |
 
-Below the subsoil (`depth >= 10`), coal, iron, and crystal form connected 3–8
-cell ore veins at the same odds in every biome. Relics form small 1–3 cell
-pockets restricted to deeper strata (`depth >= 20`, `y <= 36`), and
-prospecting upgrades generate additional mineral and relic veins.
+Below the subsoil (`depth >= 10`), each biome adds its own subsurface pockets
+or seams alongside connected 3–8 cell veins of coal, iron, and crystal weighted
+by biome affinity. Relics form small 1–3 cell pockets restricted to deeper
+strata (`depth >= 20`, `y <= 36`), and prospecting upgrades generate additional
+mineral and relic veins.
+
+Each map also carves 4–6 deterministic underground caverns/geodes (`depth >= 12`,
+strictly above bedrock and clear of the starter pocket), each 3–5 cells wide by
+2–3 cells tall and lined with a connected mineral cluster (`crystal` or `iron`,
+plus an occasional `relic` in deep geodes, especially in Mushroom). Breaking
+into these air pockets rewards exploration and bridge/ladder building.
 
 A permanent one-cell bedrock floor can't be mined and doesn't count toward a
 full clear. Every run starts with six dwarves, a surface start pocket, a
